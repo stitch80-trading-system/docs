@@ -1,0 +1,498 @@
+# Universe Scale-Up Plan — 94 Instruments
+
+Date: 2026-09-02
+Status: approved for execution
+Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
+
+---
+
+## 1. Goal
+
+Move the system from 3 instruments to the 94-listing universe from the
+"Swing Universe" research (2026-09-02), with:
+
+- an instrument registry that scales and stays reproducible,
+- a backtest layer whose numbers can gate real capital,
+- a frontend to see candles, indicators and signals.
+
+## 2. Decisions locked on 2026-09-02
+
+| # | Decision | Reason |
+|---|---|---|
+| D1 | Instrument registry lives in **Postgres**, is published to a **compacted Kafka topic**, and is edited through a **Next.js admin UI**. | The universe is the output of a monthly screener job, not a hand-written list. Engine keeps no DB dependency. Each backtest records `universe_version_id`, so runs stay reproducible. |
+| D2 | The first backtest session covers **all 94 listings**. | Gives the evidence to prune. Guessing the subset first would hide family-level behaviour. |
+| D3 | **Three-tier evidence model** (see section 4). Only Tier A can gate capital. | Yahoo bars are a different instrument from a 24/7 perp. Mixing them is the failure ADR 0001 exists to prevent. |
+| D4 | Backtest produces **two outputs**: per-name isolated ranking, and a shared-equity portfolio simulation. | They answer different questions. Ranking screens instruments; the portfolio run decides go-live. |
+| D5 | Frontend is **one Next.js app**, delivered in two phases: the chart view early (Phase 2), admin and backtest views later (Phase 8). | One API over TimescaleDB, one deploy, shared auth. The chart route needs only TimescaleDB, so it ships long before the registry exists — and it doubles as a data-quality tool for the backfill. |
+| D7 | **Grafana is for monitoring only** — infrastructure and application health. The four candle/indicator dashboards are deleted and the TimescaleDB datasource is removed from Grafana. Alerts go to an **admin-only Telegram chat via Alertmanager**, never through `notification-service`. | One tool, one job. Routing "service X is down" through a service that may itself be down is not monitoring. Signal subscribers must never receive operational alerts. |
+| D6 | Charting library is **TradingView Lightweight Charts v5** (Apache-2.0). | Free, multi-pane for indicator subcharts, native markers for signals. The paid Charting Library is not needed. |
+
+## 3. Findings that drive this plan
+
+Verified on 2026-09-02 by reading the code, not from memory.
+
+### 3.1 Processing core is nearly ready to land
+
+EMA Wave is fully implemented and clean. No TODOs, no stubs, no dead code.
+~1,163 insertions across 12 modified and 5 new files.
+
+**The one gap:** `EmaWaveCalculator`, `AdxCalculator` and
+`EmaWaveSignalDetector` (~660 lines of strategy math) have **no unit tests**.
+The startup validators are tested; the strategy is not.
+
+### 3.2 Three confirmed simulator bugs, one dismissed claim
+
+| Issue | Status |
+|---|---|
+| Look-ahead bias on signal exit | **Not a bug.** The loop reaches the next-signal bar first, so `candles[ns_idx].close == c.close`. Same bar. |
+| Stop-loss never checked on a signal bar | **Real.** In `run_single_position`, the opposite-signal branch `break`s before the SL check. A trade that broke its stop intrabar exits at the close instead. Optimistic bias. |
+| No fees, slippage or funding | **Real.** No cost model anywhere. The July gate "after-cost PF >= 1.5" is currently unmeasurable. |
+| Gap through the stop fills at the stop | **Real and now critical.** `close_price = current_sl` unconditionally. Acceptable for crypto. Wrong for the ~40 equity/index/commodity perps, which the research says gap through stops on earnings and weekends. |
+| No portfolio accounting | **Real, structural.** Each instrument gets its own $100K and 1% risk. 94 instruments = $9.4M of independent risk, no shared equity, no position cap, no correlation limit. |
+
+### 3.3 Data provenance is currently broken
+
+`data-downloader/load_to_kafka.py` publishes Yahoo bars to
+`hist.hyperliquid.klines.<coin>.1d` — the **same namespace as real venue data**.
+`enriched_klines_backtest` therefore mixes proxy and venue bars with no column
+to separate them. All previously published traditional-asset numbers
+(NVDA +49.8%, CL +27.9%) are unsafe to cite until this is fixed.
+
+### 3.4 Bar depth limits what can be proven
+
+The research captured 200 daily bars and cut anything under 120 days.
+EMA Wave burns ~40 bars on warmup (34 ribbon + 5 trend confirm + ADX).
+
+| Timeframe | Usable bars | Approx. signals per name | Verdict |
+|---|---|---|---|
+| 1d, new listing | 80–160 | 3–7 | Not measurable |
+| 4h, new listing | ~1,160 | 50–150 | Measurable |
+| 1d, deep crypto | 2,000+ | 85+ | Measurable |
+
+### 3.5 Venue routing cannot be expressed today
+
+The engine binds a symbol to a venue through the topic name. The research puts
+22 underlyings on **both** venues at different costs and supplies a `cheaper`
+column. The registry needs `underlying -> listings[] -> primary`, plus the alias
+map (`XYZ100->QQQ`, `SP500->SPY`, `BRENTOIL->BZ`, `GOLD->XAU`, `SILVER->XAG`).
+
+### 3.6 Repository state
+
+- **Five repos have zero commits**: `backtest-analyzer`, `data-downloader`,
+  `docs`, `hyperliquid-historical-data-loader`, `hyperliquid-kafka-producer`.
+  They are fresh `git init` with a remote. They need an initial commit.
+- **Four repos on `develop`** with modifications: `devops`,
+  `binance-kafka-producer`, `binance-historical-data-loader`,
+  `notification-service`.
+- **No secrets found** in any pending change.
+- **Eight `candles_1h.csv` files over 1MB** in `divergence_momentum/`, which the
+  July decision said to archive. They must not enter git history.
+
+## 4. The three-tier evidence model
+
+This is the rule that keeps backtest numbers honest.
+
+| Tier | Data | Covers | May gate capital? |
+|---|---|---|---|
+| **A** | Venue bars, replayed through the Signal Engine, priced with real fees and funding | ~25 deep-history crypto names now; every listing over time | **Yes.** The July rule applies here. |
+| **B** | Yahoo daily, published to a **separate** `proxy.yahoo.klines.*` namespace | ~30 traditional underlyings with a real cash market | **No.** Answers "is this family worth carrying?" Labelled `proxy` in every report. |
+| **C** | Venue bars still accumulating | New listings, HIP-3 synthetics | **No.** Signal-only. Auto-promotes to Tier A when bar count crosses a threshold. |
+
+Enforcement: a `data_source` column (`venue` / `proxy`) on
+`enriched_klines_backtest`, set at ingestion and carried into every report.
+A Tier B number may never appear without its label.
+
+## 5. Phase map
+
+```
+Phase 0  Land ready repos        (independent)
+Phase 1  Monitoring and health   (independent - must finish before Phase 5)
+Phase 2  Chart viewer            (independent - closes the gap Phase 1 opens)
+
+Phase 3  Core: test + land
+   |
+   +--> Phase 4  Registry ----+----> Phase 8  Admin + backtest UI
+                              |         ^
+                              |         +--- Phase 2 (app shell)
+                              |
+                              +----+
+Phase 5  Data acquisition ---------+--> Phase 7  Backtest session
+Phase 6  Backtest rebuild ---------+
+```
+
+- Phase 1 is independent and must complete **before Phase 5**, so the
+  94-instrument backfill runs with visibility.
+- Phase 3 must land **before** Phase 4, because Phase 4 rewrites `AppConfig`.
+- Phase 5 and Phase 6 run **in parallel** with Phases 3–4. Phase 5 is
+  long-running (Hyperliquid allows ~60 requests/minute) — start it early.
+- Phase 2 has no dependencies and should start as soon as Phase 1 frees the
+  chart view. It is the smallest phase in the plan.
+- Phase 8 needs the Phase 2 app shell and the Phase 4 registry schema.
+
+---
+
+## Phase 0 — Land the ready repositories
+
+**Goal:** every repo except `trading-data-processing-core` is committed and pushed.
+
+| # | Task | Model |
+|---|---|---|
+| 0.1 | Add `.gitignore` rules for `*.csv` data files in `backtest-analyzer`. Archive `divergence_momentum/` per the July decision — code and findings only, no candle CSVs. | Haiku |
+| 0.2 | Initial commit + push for the five empty repos. | Haiku |
+| 0.3 | Commit + push the four repos on `develop`. | Haiku |
+| 0.4 | Verify no file over 1MB and no secret entered any history. | Main loop |
+
+**Done when:** `git status` is clean in nine repos, all pushed, and no blob over
+1MB exists in any new commit.
+
+**Risk:** committing large CSVs is irreversible without history rewrite. Check
+before pushing, not after.
+
+---
+
+## Phase 1 — Monitoring and health
+
+**Goal:** Grafana shows infrastructure and application health, and nothing else.
+No candles, no indicators, no signals.
+
+**Why here:** Phase 5 loads 94 instruments of history. That is the first real
+stress on disk, memory and Kafka. Monitoring must exist before it, so problems
+are seen instead of discovered.
+
+### What is broken today
+
+- Dev `prometheus.yml` scrapes `trading-data-processing-core` at `:8086`.
+  Nothing listens there — the real port is `:9190`. **The main application has
+  had no metrics in dev.**
+- `hyperliquid-kafka-producer` is missing from the dev scrape config entirely.
+- The dev config still scrapes the historical loaders, which are not run.
+- `node-exporter` exists only in `prod.yaml`. Dev has no host metrics at all.
+- `trading-data-processing-core` has no dashboard. Only `binance-producer` and
+  `notification-service` do.
+- No container metrics, no Kafka consumer lag, no alerting.
+
+| # | Task | Model |
+|---|---|---|
+| 1.1 | Delete the four candle/indicator dashboards (`trading-candles-indicators`, `ema-wave-candles-indicators`, and both `-backtest` variants). Remove the TimescaleDB datasource from Grafana provisioning. Grafana becomes Prometheus-only. | Sonnet |
+| 1.2 | Fix dev `prometheus.yml`: processing core `:8086` -> `:9190`, add `hyperliquid-kafka-producer:8087`, drop the historical-loader targets. | Sonnet |
+| 1.3 | Add `node-exporter` to `full-stack.yaml`, so host CPU, memory, disk and network exist in dev as they do in prod. | Sonnet |
+| 1.4 | Add `cAdvisor` to both stacks. It is the only thing that shows a container approaching the memory limit `PRODUCTION.md` sets for it. | Sonnet |
+| 1.5 | Add a Kafka exporter (consumer lag per topic and group, rebalances) and a Postgres exporter (connections, table and disk growth). | Sonnet |
+| 1.6 | Dashboard **Host**: CPU, memory, disk free, disk growth rate, network. | Sonnet |
+| 1.7 | Dashboard **Containers**: per-container CPU and memory against its limit, restart counts. | Sonnet |
+| 1.8 | Dashboard **Applications**: up/down, JVM heap, GC pause, error rate, per service. Must include `trading-data-processing-core`. | Sonnet |
+| 1.9 | Dashboard **Pipeline**: Kafka consumer lag per topic, rebalance events, records processed, TimescaleDB table and disk growth. | Sonnet |
+| 1.10 | Alertmanager with a **native Telegram receiver**, its own bot token and an **admin-only chat id**, kept separate from signal subscribers. | Sonnet |
+| 1.11 | Alert rules: disk free below 15%, consumer lag rising for 15 minutes, service down over 2 minutes, container above 90% of its memory limit, no candles ingested for N minutes. | Opus (design), Sonnet (implement) |
+| 1.12 | Review. | Opus (reviewer) |
+
+**Design rule:** operational alerts never travel through `notification-service`.
+If that service dies, an alert routed through it dies with it. Alertmanager
+talks to Telegram directly.
+
+**Done when:**
+- Grafana has no TimescaleDB datasource and no candle dashboard.
+- Four monitoring dashboards exist and populate in both dev and prod.
+- A deliberately stopped container produces a Telegram alert in the **admin
+  chat** within two minutes.
+- **No signal subscriber receives that alert.**
+
+**Risk:** deleting the candle dashboards leaves no chart view until Phase 2.
+That gap is deliberately short — Phase 2 exists to close it.
+
+---
+
+## Phase 2 — Chart viewer
+
+**Goal:** replace the candle dashboards Phase 1 deleted, as early as possible.
+
+**Why here.** Two reasons, and the second matters more than the first.
+
+1. Phase 1 removes the Grafana candle dashboards. Without this phase there is no
+   chart view until the end of the project.
+2. **It is a data-quality tool.** A bar-count report will happily pass a backfill
+   containing flat candles, duplicated bars, or a gap in the middle of a series.
+   Looking at the chart catches those. Phase 5 uses it to spot-check the
+   94-instrument backfill before Phase 7 spends a session on bad data.
+
+The chart route needs only TimescaleDB — not the registry, not backtest results —
+so it has no dependency on any other phase.
+
+| # | Task | Model |
+|---|---|---|
+| 2.1 | Scaffold the Next.js app and the read API over TimescaleDB. This shell is reused unchanged by Phase 8. | Sonnet |
+| 2.2 | API: candles and indicators for a symbol, interval and date range, from `enriched_klines` and `enriched_klines_backtest`. | Sonnet |
+| 2.3 | `/charts` with TradingView Lightweight Charts v5: candles, EMA(34) ribbon, EMA(8/21) overlay, ADX in a second pane, signal markers. | Sonnet |
+| 2.4 | Symbol and interval picker, live-versus-backtest toggle, and a gap indicator that marks missing bars in the series. | Sonnet |
+| 2.5 | Review. | Opus (reviewer) |
+
+**Deliberately simple:** the symbol list comes from `SELECT DISTINCT` on the
+table, not from a registry — the registry does not exist until Phase 4. Phase 8
+replaces it. Do not build a registry dependency here.
+
+**Done when:** a BTCUSDT 4h chart renders with ribbon, ADX pane and signal
+markers; switching between the live and backtest tables works; and a series with
+a deliberately deleted bar shows the gap.
+
+---
+
+## Phase 3 — Processing core: test, stabilise, land
+
+**Goal:** the strategy math is covered by tests, then the branch lands.
+
+| # | Task | Model |
+|---|---|---|
+| 3.1 | Design the test plan. Which invariants actually matter for `EmaWaveCalculator`, `AdxCalculator`, `EmaWaveSignalDetector`? | Opus (high) |
+| 3.2 | `AdxCalculator`: verify Wilder smoothing against a published reference series. This is the highest-risk maths in the change. | Sonnet |
+| 3.3 | `EmaWaveCalculator`: SMA seeding, recursive EMA, warmup boundary for all five EMAs. | Sonnet |
+| 3.4 | `EmaWaveSignalDetector`: one test per pipeline step — trend confirmation (5 bars), crossover hold (3 bars), pullback, each entry trigger, regime filter, cooldown, SL strategy. | Sonnet |
+| 3.5 | Golden-file test: a fixed BTCUSDT 4h slice in, an exact signal set out. Protects against silent regression in Phase 4. | Sonnet |
+| 3.6 | Run the suite, report failures only. | Haiku |
+| 3.7 | Review the whole change-set before commit. | Opus (reviewer) |
+| 3.8 | Commit + push. | Haiku |
+
+**Done when:** all new tests pass, the golden file is committed, `reviewer`
+raises no correctness finding, and `develop` is pushed.
+
+**Note:** `ema-wave.forward-signals` stays `false`. This phase does not go live.
+
+---
+
+## Phase 4 — Instrument registry (control plane)
+
+**Goal:** the engine takes its instrument set from a registry, not from HOCON.
+
+**Boundary with ADR 0001:** the registry owns *which instruments exist, where
+they trade, and what they cost*. The engine keeps owning *strategy semantics*.
+Per-instrument strategy overrides live in the registry as **versioned overrides
+of engine defaults** — so a replay can reproduce the exact parameter set that
+was live at any time.
+
+### Schema (draft)
+
+```
+instrument        id, underlying, family, cluster_id, display_name
+listing           id, instrument_id, venue, wire_symbol, fee_bps,
+                  funding_apr, funding_sd, is_primary
+universe_version  id, created_at, screener_run_id, status (draft|active|retired)
+universe_member   version_id, listing_id, interval, tier (A|B|C),
+                  bar_count, first_bar_at, strategy_overrides jsonb, enabled
+screener_run      id, run_at, filters jsonb, screened, passed
+```
+
+Two things to get right, both discovered while writing example rows:
+
+**`universe_member` is one row per interval, not an array of intervals.** Tier is
+a property of (listing, interval), not of the listing. `xyz:GOLD` has 629 bars on
+4h and 106 on 1d — the same listing is Tier C on one and unusable on the other.
+An `intervals[]` array cannot express that.
+
+**`bar_count` and `first_bar_at` are stored, not derived at read time.** They come
+from the coverage report in task 5.7. Storing them makes the tier auditable rather
+than asserted, and turns the Tier C -> A promotion into a query instead of a
+judgement call.
+
+**A Yahoo proxy is just a `listing` with `venue = 'yahoo'`** and null fees. The
+three-tier model then falls out of the schema: Tier B is a member whose listing
+points at a `yahoo` venue. No separate machinery needed.
+
+### Example rows
+
+`screener_run`
+
+| id | run_at | filters | screened | passed |
+|---|---|---|---|---|
+| `sr_2026_09_02` | 2026-09-02T00:00Z | `{"min_oi_usd":10000000,"min_history_days":120,"max_abs_funding_apr":12,"min_efficiency_ratio":0.20,"min_vol_usd_24h":10000000,"max_funding_sd":35,"max_ann_vol_pct":160,"exclude_hourly_funding":true}` | 254 | 94 |
+
+`instrument`
+
+| id | underlying | family | cluster_id | display_name |
+|---|---|---|---|---|
+| 1 | BTC | crypto | `crypto-complex` | Bitcoin |
+| 2 | XAU | commodity | `precious-metals` | Gold |
+| 3 | NVDA | equity | `standalone:NVDA` | NVIDIA |
+| 4 | PLTR | equity | `standalone:PLTR` | Palantir |
+
+`listing` — values are real, from `docs/data/universe-2026-09-02.csv`.
+Binance wire symbols marked (?) are unresolved until task 5.1b.
+
+| id | instrument_id | venue | wire_symbol | fee_bps | funding_apr | funding_sd | is_primary |
+|---|---|---|---|---|---|---|---|
+| 101 | 1 | binance | `BTCUSDT` (?) | 10 | 9.3 | 2 | true — 35 bp vs 41 |
+| 102 | 1 | hyperliquid | `BTC` | 9 | 11.5 | 4 | false |
+| 103 | 2 | binance | `XAUUSDT` (?) | 10 | 9.8 | 16 | false |
+| 104 | 2 | hyperliquid | `xyz:GOLD` | 18 | 4.9 | 9 | true — 31 bp vs 37 |
+| 105 | 3 | binance | `NVDAUSDT` (?) | 10 | 3.6 | 10 | true — 20 bp vs 31 |
+| 106 | 3 | hyperliquid | `xyz:NVDA` | 18 | 4.6 | 10 | false |
+| 107 | 4 | hyperliquid | `xyz:PLTR` | 18 | -0.7 | 12 | true — only listing |
+| 108 | 3 | yahoo | `NVDA` | null | null | null | false |
+
+`universe_version`
+
+| id | created_at | screener_run_id | status |
+|---|---|---|---|
+| 6 | 2026-08-01T00:05Z | `sr_2026_08_01` | retired |
+| 7 | 2026-09-02T00:05Z | `sr_2026_09_02` | active |
+| 8 | 2026-10-01T00:05Z | `sr_2026_10_01` | draft — awaiting review |
+
+`universe_member`
+
+| version_id | listing_id | interval | tier | bar_count | strategy_overrides | enabled |
+|---|---|---|---|---|---|---|
+| 7 | 101 | 4h | A | 12480 | `{}` | true |
+| 7 | 101 | 1d | A | 2080 | `{}` | true |
+| 7 | 104 | 4h | C | 629 | `{"regime_filter":{"mode":"ADX","threshold":25}}` | true |
+| 7 | 104 | 1d | C | 106 | `{"regime_filter":{"mode":"ADX","threshold":25}}` | false |
+| 7 | 105 | 4h | C | 1140 | `{"regime_filter":{"mode":"OFF"}}` | true |
+| 7 | 108 | 1d | B | 2690 | `{"regime_filter":{"mode":"OFF"}}` | true |
+
+The two NVDA rows read together are the situation for most of this universe: the
+Binance perp has real venue bars but too few (Tier C), while Yahoo has ten years
+of proxy bars (Tier B). Neither may gate capital.
+
+| # | Task | Model |
+|---|---|---|
+| 4.1 | Write ADR 0002 — instrument registry, and its boundary with ADR 0001. | Opus (high) |
+| 4.2 | Finalise schema; add alias map and cluster assignment from the research. | Opus (high) |
+| 4.3 | Migrations + seed loader. Seed from the research artifact data. | Sonnet |
+| 4.4 | Screener job: Binance `fapi` + Hyperliquid `info` -> seven filters -> new `universe_version` in `draft`. | Sonnet |
+| 4.5 | Publisher: active `universe_version` -> compacted topic `config.instruments`. | Sonnet |
+| 4.6 | Engine: consume `config.instruments` as a `GlobalKTable`; replace the HOCON symbol list; keep HOCON as the default-parameter source. Hot reload without restart. | Sonnet |
+| 4.7 | Retire `OverrideKeyValidator`'s reason for existing — dead keys become impossible once keys come from the registry. Keep the validator for HOCON defaults. | Sonnet |
+| 4.8 | Review. | Opus (reviewer) |
+
+**Done when:** the engine starts with zero symbols in `application.conf`, loads
+94 listings from Kafka, and a registry edit changes the active set without a
+restart.
+
+**Risk:** this is the highest-risk phase. The golden-file test from Phase 3 is
+the safety net — signals for BTCUSDT must be byte-identical before and after.
+
+---
+
+## Phase 5 — Data acquisition
+
+**Goal:** enough history in TimescaleDB to run the session. Long-running — start
+in parallel with Phase 3.
+
+| # | Task | Model |
+|---|---|---|
+| 5.1 | Generate the seed instrument list (94 listings, venue, family, cluster, fee, funding) from the research artifact. | Main loop |
+| 5.1b | **Resolve real wire symbols.** The research uses short names (`BTC`, `NVDA`). Binance futures uses `BTCUSDT` and its own equity-perp convention; Hyperliquid HIP-3 uses a deployer prefix (`xyz:GOLD`). Map every listing against `fapi/v1/exchangeInfo` and Hyperliquid `info`. A wrong symbol fails silently as an empty backfill. | Sonnet |
+| 5.2 | Add `data_source` (`venue`/`proxy`) to `enriched_klines_backtest` and the ingestion path. | Sonnet |
+| 5.3 | Move the Yahoo pipeline to `proxy.yahoo.klines.*`. Extend `instruments.py` to the ~30 traditional underlyings in the research. | Sonnet |
+| 5.4 | Binance backfill: 70 listings x {4h, 1d}, maximum available depth. | Haiku |
+| 5.5 | Hyperliquid backfill: 24 listings x {4h, 1d}. Respect ~60 requests/minute. | Haiku |
+| 5.6 | Yahoo backfill: ~30 underlyings, daily, from 2015. | Haiku |
+| 5.7 | Coverage report: bars per listing per interval -> assign Tier A / B / C. | Haiku |
+| 5.8 | **Visual spot-check** every listing in the Phase 2 chart viewer. Bar counts do not catch flat candles, duplicated bars or mid-series gaps. | Opus (review) |
+
+**Done when:** the coverage report exists and every listing has a tier.
+
+**Risk:** the tier assignment decides what the session can prove. Review it
+before Phase 7, not after.
+
+**Risk:** an unresolved wire symbol produces an empty backfill, not an error.
+Task 5.1b must complete before 5.4 and 5.5, and the coverage report in 5.7 must
+flag any listing with zero bars as a failure, not as a Tier C assignment.
+
+---
+
+## Phase 6 — Backtest correctness rebuild
+
+**Goal:** simulator output that can gate capital. Runs in parallel with 1–3.
+
+| # | Task | Model |
+|---|---|---|
+| 6.1 | Design the corrected execution model: intrabar ordering rule, gap fill rule, cost application point. Decide the conservative convention for "stop and signal in the same bar". | Opus (max) |
+| 6.2 | Fix: check the stop **before** the opposite-signal branch. | Sonnet |
+| 6.3 | Fix: if the bar opens beyond the stop, fill at the open, not at the stop. | Sonnet |
+| 6.4 | Add the cost model: `fee_bps` per round trip plus funding accrued per bar held, both from the registry. | Sonnet |
+| 6.5 | Build the portfolio simulator: one shared equity, 1% risk per trade, max concurrent positions, max positions per correlation cluster. | Sonnet |
+| 6.6 | Keep the per-name isolated runner for ranking. Add consolidated JSON output. | Sonnet |
+| 6.7 | Reconcile with ADR 0001: confirm the simulator's V3-BE1R matches engine behaviour, including `ema-crossover-exit` and `ribbon-close-exit`. Report any divergence as a defect in the simulator, not the engine. | Opus (max) |
+| 6.8 | Regression: re-run BTCUSDT 4h and 1d. Explain every difference from the published numbers. | Opus (high) |
+| 6.9 | Review. | Opus (reviewer) |
+
+**Done when:** BTCUSDT numbers are reproduced, each delta from the old numbers
+has a named cause, and a portfolio run over 10 instruments produces a sane
+equity curve.
+
+---
+
+## Phase 7 — Full-universe backtest session
+
+**Goal:** the evidence to prune 94 listings to a live set.
+
+| # | Task | Model |
+|---|---|---|
+| 7.1 | Run the engine backtest branch over all loaded history. | Haiku |
+| 7.2 | Export signals and candles per listing per interval. | Haiku |
+| 7.3 | Per-name isolated run: 94 listings x intervals x variants. | Haiku |
+| 7.4 | Portfolio run with cluster caps. | Haiku |
+| 7.5 | Analysis: ranking, family breakdown, cluster behaviour, Tier A vs Tier B split, cost sensitivity. | Opus (max) or Fable |
+| 7.6 | Recommend the live set and update the universe. | Opus (max) |
+| 7.7 | Regenerate `ema-wave-backtest-findings.md` from Tier A results only. | Sonnet |
+
+**Done when:** a report exists that names which instruments pass the July gate
+(after-cost PF >= 1.5), with every number tagged by tier.
+
+**Expect:** far fewer than 94 will pass. The research says so itself — 94
+markets is more than one strategy should carry.
+
+---
+
+## Phase 8 — Frontend: admin and backtest views
+
+**Goal:** manage the registry and read backtest results, inside the app built in
+Phase 2.
+
+| # | Task | Model |
+|---|---|---|
+| 8.1 | `/instruments`: registry CRUD, screener run history, pin and exclude. | Sonnet |
+| 8.2 | `/backtests`: run results, equity curves, per-name ranking, tier labels. | Sonnet |
+| 8.3 | Replace the Phase 2 `SELECT DISTINCT` symbol list with the registry, including venue and cluster. | Sonnet |
+| 8.4 | Review. | Opus (reviewer) |
+
+**Done when:** excluding an instrument in the UI removes it from the engine
+without a restart.
+
+**Grafana:** already monitoring-only since Phase 1. Do not add candle views back.
+
+## 6. Model routing
+
+| Activity | Model | Agent |
+|---|---|---|
+| Architecture, ADRs, correctness design, reconciliation | Opus, high or max effort | main loop |
+| Open-ended research (e.g. library or venue evaluation) | Fable | `research` skill |
+| Implementation against a settled spec | Sonnet | `implementer` |
+| Bulk reading, summarising, log and diff review | Haiku | `scout` |
+| Test suites, builds, data loads, exports | Haiku | `test-runner` |
+| Review of a finished change-set | Opus | `reviewer` |
+
+Rule: plan in the main loop, execute through agents, verify results in the main
+loop. Never accept an agent's finding without checking the claim that matters.
+
+## 7. Cross-cutting work
+
+- ADR 0002: instrument registry (Phase 4).
+- Update `CONTEXT.md`: add Registry, Universe Version, Tier, Cluster, Listing.
+- Execute the July decommission list: archive `divergence_momentum`, remove
+  root-level CSV and tarball leftovers, drop the CoinGecko connector.
+- Re-run the screener monthly. The research expires — funding is a 14-day
+  average and volume is one snapshot.
+
+## 8. Open risks
+
+| Risk | Mitigation |
+|---|---|
+| Phase 4 silently changes signals | Golden-file test from Phase 3 must pass unchanged |
+| Tier B numbers leak into a capital decision | `data_source` column plus label in every report |
+| Backfill takes longer than expected | Start Phase 5 in parallel with Phase 3 |
+| Few instruments pass the gate | Expected. The session's job is to find out, not to confirm |
+| A backfill passes on bar count but contains bad data | Phase 2 chart viewer exists by then; task 5.8 spot-checks every listing visually |
+| Phase 2 grows into the whole frontend and delays everything | Scope is fixed: read-only charts, `SELECT DISTINCT` symbol list, no registry, no auth work |
+| Alerts routed through `notification-service` die with it | Alertmanager talks to Telegram directly, with its own bot |
+| Operational alerts reach signal subscribers | Separate bot and admin-only chat id; verified by the Phase 1 acceptance test |
+| Alert fatigue from too many rules | Start with the five rules in 1.11; add only after a real incident |
+| 94 instruments overload the engine | 94 x 2 intervals is small for Kafka Streams. Watch state-store size and co-partitioning, which `CopartitionValidator` already guards |
