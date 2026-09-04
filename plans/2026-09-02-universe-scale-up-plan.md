@@ -76,7 +76,24 @@ The engine binds a symbol to a venue through the topic name. The research puts
 column. The registry needs `underlying -> listings[] -> primary`, plus the alias
 map (`XYZ100->QQQ`, `SP500->SPY`, `BRENTOIL->BZ`, `GOLD->XAU`, `SILVER->XAG`).
 
-### 3.6 Repository state
+### 3.6 Monitoring was partly broken before Phase 1 started
+
+All pre-existing, all found while executing Phase 1, all now fixed:
+
+- Dev Prometheus scraped `trading-data-processing-core` at `:8086`; its real port is `9190`.
+  **The main application had no metrics in dev at all.**
+- `hyperliquid-kafka-producer` was missing from the dev scrape config entirely.
+- Both Spring Boot loaders were scraped at `/metrics`. They set
+  `management.endpoints.web.base-path: /`, so the real path is `/prometheus` — those targets had
+  never worked either.
+- `hyperliquid-historical-data-loader` and `notification-service` both bound port **8091**. They
+  could not run on the same host, and Prometheus would have scraped whichever won while
+  labelling it `notification-service`. The loader moved to 8092.
+- `notification-service` and `trading-data-processing-core` bind **no** Micrometer JVM binders,
+  so seven panels on the existing `notification-service` dashboard had always rendered empty.
+  Fixed for `notification-service`; the engine follows in task 3.4b.
+
+### 3.7 Repository state
 
 - **Five repos have zero commits**: `backtest-analyzer`, `data-downloader`,
   `docs`, `hyperliquid-historical-data-loader`, `hyperliquid-kafka-producer`.
@@ -178,10 +195,10 @@ are seen instead of discovered.
 | 1.3 | Add `node-exporter` to `full-stack.yaml`, so host CPU, memory, disk and network exist in dev as they do in prod. | Sonnet |
 | 1.4 | Add `cAdvisor` to both stacks. It is the only thing that shows a container approaching the memory limit `PRODUCTION.md` sets for it. | Sonnet |
 | 1.5 | Add a Kafka exporter (consumer lag per topic and group, rebalances) and a Postgres exporter (connections, table and disk growth). | Sonnet |
-| 1.6 | Dashboard **Host**: CPU, memory, disk free, disk growth rate, network. | Sonnet |
-| 1.7 | Dashboard **Containers**: per-container CPU and memory against its limit, restart counts. | Sonnet |
-| 1.8 | Dashboard **Applications**: up/down, JVM heap, GC pause, error rate, per service. Must include `trading-data-processing-core`. | Sonnet |
-| 1.9 | Dashboard **Pipeline**: Kafka consumer lag per topic, rebalance events, records processed, TimescaleDB table and disk growth. | Sonnet |
+| 1.6 | Dashboard **Host**: CPU, cores, memory, disk free, disk growth rate, network, load. | Sonnet |
+| 1.7 | Dashboard **Containers**: per-container CPU and memory against its limit. | Sonnet |
+| 1.8 | **One dashboard per service** — Binance Kafka Producer, Hyperliquid Kafka Producer, Notification Service, Trading Data Processing Core. Each carries its own throughput plus a collapsed `Process health` row (up, JVM, GC, threads, CPU, uptime). Replaces the single cross-service Applications dashboard. | Sonnet |
+| 1.9 | Dashboard **Pipeline**: cross-service only — end-to-end flow row, Kafka consumer lag per group and topic, TimescaleDB health and growth. Per-service detail lives on that service's own page. | Sonnet |
 | 1.10 | Alertmanager with a **native Telegram receiver**, its own bot token and an **admin-only chat id**, kept separate from signal subscribers. | Sonnet |
 | 1.11 | Alert rules: disk free below 15%, consumer lag rising for 15 minutes, service down over 2 minutes, container above 90% of its memory limit, no candles ingested for N minutes. | Opus (design), Sonnet (implement) |
 | 1.12 | Review. | Opus (reviewer) |
@@ -192,7 +209,7 @@ talks to Telegram directly.
 
 **Done when:**
 - Grafana has no TimescaleDB datasource and no candle dashboard.
-- Four monitoring dashboards exist and populate in both dev and prod.
+- Seven dashboards exist: Host, Containers, Pipeline, and one per service.
 - A deliberately stopped container produces a Telegram alert in the **admin
   chat** within two minutes.
 - **No signal subscriber receives that alert.**
@@ -246,6 +263,7 @@ a deliberately deleted bar shows the gap.
 | 3.2 | `AdxCalculator`: verify Wilder smoothing against a published reference series. This is the highest-risk maths in the change. | Sonnet |
 | 3.3 | `EmaWaveCalculator`: SMA seeding, recursive EMA, warmup boundary for all five EMAs. | Sonnet |
 | 3.4 | `EmaWaveSignalDetector`: one test per pipeline step — trend confirmation (5 bars), crossover hold (3 bars), pullback, each entry trigger, regime filter, cooldown, SL strategy. | Sonnet |
+| 3.4b | **Bind Micrometer JVM metrics** (`JvmMemoryMetrics`, `JvmGcMetrics`, `JvmHeapPressureMetrics`, `JvmThreadMetrics`, `ClassLoaderMetrics`, `ProcessorMetrics`, `UptimeMetrics`) in `metrics/MetricsServer.kt`. The engine binds none today, so its JVM panels on the Phase 1 Applications dashboard are empty by design until this lands. Copy the block from `binance-kafka-producer`'s `AppMetrics.kt`. | Sonnet |
 | 3.5 | Golden-file test: a fixed BTCUSDT 4h slice in, an exact signal set out. Protects against silent regression in Phase 4. | Sonnet |
 | 3.6 | Run the suite, report failures only. | Haiku |
 | 3.7 | Review the whole change-set before commit. | Opus (reviewer) |
