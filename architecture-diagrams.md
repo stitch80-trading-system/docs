@@ -351,7 +351,7 @@ flowchart LR
         P["binance-kafka-producer<br/><i>:8085</i>"]
         L["binance-historical-<br/>data-loader<br/><i>:8090</i>"]
         HLP["hyperliquid-kafka-<br/>producer<br/><i>:8087</i>"]
-        HLL["hyperliquid-historical-<br/>data-loader<br/><i>:8091</i>"]
+        HLL["hyperliquid-historical-<br/>data-loader<br/><i>:8092</i>"]
         S["trading-data-<br/>processing-core<br/><i>:9190</i>"]
     end
 
@@ -538,7 +538,7 @@ flowchart TB
             BP["binance-kafka-producer<br/>Kotlin / JVM 17<br/>metrics :8085"]
             BH["binance-historical-data-loader<br/>Kotlin / Spring Boot<br/>API :8090"]
             HLP["hyperliquid-kafka-producer<br/>Kotlin / JVM 17<br/>metrics :8087"]
-            HLH["hyperliquid-historical-data-loader<br/>Kotlin / Spring Boot<br/>API :8091"]
+            HLH["hyperliquid-historical-data-loader<br/>Kotlin / Spring Boot<br/>API :8092"]
             TP["trading-data-processing-core<br/>Kotlin / Kafka Streams / JVM 21<br/>health :8180 | metrics :9190"]
             NS["notification-service<br/>Kotlin / Ktor / JVM 21<br/>health :8188 | metrics :8091"]
         end
@@ -598,7 +598,7 @@ flowchart TB
 | binance-kafka-producer           | 8085 | Prometheus metrics   |
 | hyperliquid-kafka-producer       | 8087 | Prometheus metrics   |
 | binance-historical-data-loader   | 8090 | REST API + Actuator  |
-| hyperliquid-historical-data-loader | 8091 | REST API + Actuator |
+| hyperliquid-historical-data-loader | 8092 | REST API + Actuator |
 | notification-service             | 8091 | Prometheus metrics   |
 | notification-service             | 8188 | Health endpoint      |
 | trading-data-processing-core     | 8180 | Health endpoint      |
@@ -631,7 +631,7 @@ flowchart TB
         BinanceProducer["binance-kafka-producer<br/>(WebSocket real-time)<br/>:8085"]
         BinanceLoader["binance-historical-data-loader<br/>:8090"]
         HLProducer["hyperliquid-kafka-producer<br/>(WebSocket real-time)<br/>:8087"]
-        HLLoader["hyperliquid-historical-data-loader<br/>:8091"]
+        HLLoader["hyperliquid-historical-data-loader<br/>:8092"]
         DataDownloader["data-downloader<br/>(Python: yfinance → CSV → Kafka)"]
     end
 
