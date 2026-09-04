@@ -612,6 +612,11 @@ flowchart TB
 | Conduktor Platform               | 8088 | Kafka UI             |
 | Prometheus                       | 9090 | Metrics store        |
 | Grafana                          | 3000 | Dashboards           |
+| Alertmanager                     | 9093 | Alert routing to Telegram (host-published) |
+| node-exporter                    | 9100 | Host metrics (in-network only) |
+| cAdvisor                         | 8080 | Container metrics (in-network only) |
+| kafka-exporter                   | 9308 | Kafka broker/consumer-group metrics (in-network only) |
+| postgres-exporter                | 9187 | TimescaleDB metrics (in-network only) |
 
 ---
 
