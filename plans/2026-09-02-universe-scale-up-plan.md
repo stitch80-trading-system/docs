@@ -4,6 +4,29 @@ Date: 2026-09-02
 Status: approved for execution
 Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
 
+## Status — updated 2026-09-04
+
+**Done and pushed.** Phase 0 (all nine repos landed) and Phase 1 (monitoring) are complete.
+`devops/develop` @ `c35da11` carries Phase 1 as a single merge commit.
+
+**Next up.** Phase 2 (chart viewer) and Phase 3 (test and land the processing core) are both
+unblocked and independent of each other. Phase 3 is on the critical path to the registry;
+Phase 2 is the smallest piece of work in the plan and closes the gap left by removing the
+Grafana candle dashboards.
+
+**The one repo deliberately untouched:** `trading-data-processing-core` still has 20
+uncommitted files. It is clean, complete code — EMA Wave, ADX, the signal detector and two
+startup validators — with no tests on ~660 lines of strategy maths. That is Phase 3's job.
+
+**Do not re-open without new evidence** — these were decided, and the reasoning is in
+`adr/0001-signal-engine-is-source-of-truth.md`, this document's Decisions table, and the
+project memory: engine-as-truth, V3-BE1R as the go-live policy, the three-tier evidence model,
+registry in Postgres published over Kafka, and Grafana as monitoring-only.
+
+**Verify before trusting any published backtest number.** Everything in
+`ema-wave-backtest-findings.md` predates the simulator fixes in Phase 6 and the cost model. The
+defects are listed in section 3.2.
+
 ---
 
 ## 1. Goal
