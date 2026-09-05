@@ -15,7 +15,12 @@ The zone between EMA(34) of Highs and EMA(34) of Lows. Price inside the ribbon i
 _Avoid_: band, channel
 
 **EMA21 Confluence**:
-The entry trigger where the close touches EMA(21) while inside the ribbon. Accounts for ~85% of all EMA Wave signals.
+The entry trigger that fires when a pullback has reached the EMA(21) level while inside the
+ribbon: `close <= EMA(21)` for a BUY, `close >= EMA(21)` for a SELL. It is a **half-plane
+test, not a proximity test** — there is no tolerance band, so any close at or beyond EMA(21)
+qualifies. That is why it accounts for ~85% of all EMA Wave signals.
+_Avoid_: describing it as the close "touching" EMA(21) — the name is historical; compare
+Ribbon Midpoint, which genuinely is a 0.1% proximity test.
 
 **Signal**:
 An event emitted by the Signal Engine: BUY, SELL, EXIT_LONG, or EXIT_SHORT, with an attached signal type and stop-loss. A signal is advice; it is not an order or a position.

@@ -37,14 +37,14 @@ All three must be true before evaluating triggers:
 
 | Trigger | Config Key | Description |
 |---------|-----------|-------------|
-| **EMA21 Confluence** | `ema21-confluence` | Close touches EMA(21) while in ribbon zone. Most common trigger (~85% of signals). |
+| **EMA21 Confluence** | `ema21-confluence` | Close has reached EMA(21) — `close <= EMA(21)` for BUY, `>=` for SELL — while in ribbon zone. A half-plane, not a proximity band. Most common trigger (~85% of signals). |
 | **Ribbon Midpoint** | `ribbon-midpoint` | Close is near EMA(34 Close) within 0.1% tolerance. |
 | **Reversal Candle** | `reversal-candle` | Bullish/bearish engulfing, hammer/pin bar, or inside bar breakout. |
 | **Volume Confirmation** | `volume-confirmation` | Volume exceeds SMA. Currently disabled. |
 
 ### Entry Trigger Examples
 
-**EMA21 Confluence** — the most common trigger (~85% of signals). Price pulls back to EMA(21) within the ribbon zone. The signal fires when close touches or crosses EMA(21) while remaining inside the EMA(34) ribbon:
+**EMA21 Confluence** — the most common trigger (~85% of signals). Price pulls back at least as far as EMA(21) while remaining inside the EMA(34) ribbon. The test is a half-plane with no tolerance band — `close <= EMA(21)` for a BUY, `close >= EMA(21)` for a SELL — so it fires on any close at or beyond the level, not only on a close near it. The name is historical; unlike Ribbon Midpoint below, this trigger is not a proximity test:
 
 ![EMA21 Confluence BUY — NATGAS 2022-02-07 (11% ribbon width)](charts/ema-wave/ema21-confluence-buy-natgas.png)
 

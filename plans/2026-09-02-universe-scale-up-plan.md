@@ -4,28 +4,43 @@ Date: 2026-09-02
 Status: approved for execution
 Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
 
-## Status — updated 2026-09-04
+## Status — updated 2026-09-05
 
-**Done and pushed.** Phase 0 (all nine repos landed) and Phase 1 (monitoring) are complete.
-`devops/develop` @ `c35da11` carries Phase 1 as a single merge commit.
+**Done and pushed.** Phase 0 (all nine repos), Phase 1 (monitoring), and **Phase 3 (processing
+core: test, stabilise, land)** are complete. `trading-data-processing-core/develop` @ `1538265`
+carries the EMA Wave change-set — no repo now has uncommitted work.
 
-**Next up.** Phase 2 (chart viewer) and Phase 3 (test and land the processing core) are both
-unblocked and independent of each other. Phase 3 is on the critical path to the registry;
-Phase 2 is the smallest piece of work in the plan and closes the gap left by removing the
-Grafana candle dashboards.
+**Next up.** Phase 2 (chart viewer) and Phase 4 (instrument registry) are both unblocked.
+Phase 4 was gated on Phase 3 and is now free; Phase 2 remains the smallest piece in the plan.
+Phase 5 (data acquisition) is long-running and should start early.
 
-**The one repo deliberately untouched:** `trading-data-processing-core` still has 20
-uncommitted files. It is clean, complete code — EMA Wave, ADX, the signal detector and two
-startup validators — with no tests on ~660 lines of strategy maths. That is Phase 3's job.
+**Phase 3 outcome.** ~90 tests now cover the ~660 lines of strategy maths that had none, and the
+golden-file test pins the exact emitted signal set for a fixed BTCUSDT 4h slice under two
+configs — so Phase 4's `AppConfig` rewrite cannot change signals silently. **When that test
+fails during Phase 4, that is the test working**; the regeneration ritual is documented in its
+KDoc. Five correctness defects were found and fixed along the way, the largest being that True
+Range was computed from the current bar's close, making `TR ≡ high − low` on every bar. Full
+findings, decisions, and the items deliberately left alone are in
+`docs/plans/2026-09-04-phase3-test-plan.md`.
+
+**Numbers superseded.** The True Range fix changes every ATR value, and therefore every
+stop-loss and take-profit the engine computes. All previously published Divergence+Momentum and
+EMA Wave figures are stale — including those in `ema-wave-backtest-findings.md`, which were
+already suspect for the reasons in section 3.2.
+
+**Known and deferred, in priority order.** `F12` — a reversal overwrites an open position with
+no exit signal and no stop check; latent only because trailing SL is off, so **fix it before
+enabling trailing SL for the go-live policy**. `F11` — `RECENT_SWING` reads a raw 11-candle
+window rather than confirmed pivots. `F6` — the engine emits no exit signals at all under the
+default config, which the "V3-BE1R + exits" policy assumes exist.
+
+**The one thing still not proven:** `ema-wave.forward-signals` remains `false`. Nothing in
+Phase 3 went live.
 
 **Do not re-open without new evidence** — these were decided, and the reasoning is in
 `adr/0001-signal-engine-is-source-of-truth.md`, this document's Decisions table, and the
 project memory: engine-as-truth, V3-BE1R as the go-live policy, the three-tier evidence model,
 registry in Postgres published over Kafka, and Grafana as monitoring-only.
-
-**Verify before trusting any published backtest number.** Everything in
-`ema-wave-backtest-findings.md` predates the simulator fixes in Phase 6 and the cost model. The
-defects are listed in section 3.2.
 
 ---
 
