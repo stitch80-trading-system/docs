@@ -11,8 +11,10 @@ core: test, stabilise, land)** are complete. `trading-data-processing-core/devel
 carries the EMA Wave change-set — no repo now has uncommitted work.
 
 **Next up: Phase 2 (chart viewer)**, then Phase 4 (instrument registry) — both unblocked.
-A local stack is running with 14,543 real bars in `enriched_klines_backtest`, produced end to end
-by the post-Phase-3 engine, and a verified backfill recipe is written down. Handoff:
+A local stack is running with 25,291 real bars in `enriched_klines_backtest` across nine
+symbol/interval series — Binance crypto plus Hyperliquid HIP-3 tokenized stocks, an index and a
+commodity — all produced end to end by the post-Phase-3 engine. The frontend repo
+`stitch80-trading-system/trading-frontend` exists. Handoff:
 `docs/plans/2026-09-05-phase2-handoff.md`. Phase 5 (data acquisition) is long-running and should
 start early.
 
@@ -287,19 +289,39 @@ so it has no dependency on any other phase.
 table, not from a registry — the registry does not exist until Phase 4. Phase 8
 replaces it. Do not build a registry dependency here.
 
-**Amendment 2026-09-05 — task 2.3's ADX pane has no data.** Verified by loading
-14,543 BTCUSDT/ETHUSDT bars through the real pipeline: **`adx` is NULL in every
-row.** `AdxCalculator` is constructed only when `regime-filter.mode == "ADX"`
-(`IndicatorProcessor.kt:103-104`); the default is `"NONE"` and the only ADX
-overrides are HIP-3 symbols not yet loaded. So "ADX in a second pane" renders an
-empty pane for every instrument that exists locally today. Resolve deliberately:
-render an explicit "not computed for this instrument" state, flip the regime mode
-for one symbol and re-run the pipeline, or substitute a pane that always has data
-(`base_volume`). Decide before building 2.3 — do not ship an empty axis.
+**Amendment 2026-09-05 — ADX is per-`SYMBOL:interval`, and the chart must show both
+states.** `AdxCalculator` is constructed only when `regime-filter.mode == "ADX"`
+(`IndicatorProcessor.kt:103-104`), which is resolved per symbol and interval. A
+local dataset of 25,291 rows now covers every case: ADX present via genuine
+`application.conf` overrides (`XYZ:GOLD 1d`, `XYZ:NVDA 1d`), absent because no
+override matches (`XYZ:NVDA 4h` — overrides are 1d only), and absent by default
+(BTCUSDT, ETHUSDT). Same instrument, ADX on one interval and not the other. Task
+2.3 must render an explicit "not computed for this instrument" state rather than
+an empty axis — that state is permanent and correct, not a loading failure. Note
+too that enabling ADX changes *which signals fire*, not just whether a column is
+populated.
 
-**A local stack with real data now exists.** Setup, the verified backfill recipe,
-column semantics and the observed signal-type distribution are in
-`docs/plans/2026-09-05-phase2-handoff.md`. Start there rather than from scratch.
+**Correction to a Phase 5 assumption: HIP-3 tokenized assets do not gap on
+weekends.** Measured on `XYZ:NVDA 1d`: 297 consecutive 24-hour steps including
+every weekend, and no flat bars. They are perpetual futures and trade 24/7;
+weekend bars are merely *thin* (~1.1-1.5% range versus 3.6-3.8% on weekdays). So
+the gap indicator needs no weekday special-casing for venue data. The
+weekend-gap problem belongs to Tier B Yahoo proxy data, which is not in the
+database yet.
+
+**Known defect blocking part of Phase 5:** `hyperliquid-historical-data-loader`
+fails on large `candleSnapshot` responses with `DataBufferLimitException:
+Exceeded limit on max bytes to buffer : 262144` — Spring WebClient's default
+256 KB buffer. Hit on `xyz:XYZ100 4h`; `xyz:NVDA 4h` (1,778 bars) succeeded, so
+it is response-size dependent. **Fix before the 94-listing backfill** (set
+`maxInMemorySize` on the WebClient exchange strategies). Workaround: narrower
+time windows.
+
+**A local stack with real data now exists.** Setup, the verified backfill recipe
+for both loaders, column semantics, the HIP-3 wire-symbol casing rule and the
+signal-type distribution are in `docs/plans/2026-09-05-phase2-handoff.md`. The
+frontend repo `stitch80-trading-system/trading-frontend` is created and empty.
+Start there rather than from scratch.
 
 **Done when:** a BTCUSDT 4h chart renders with ribbon, ADX pane and signal
 markers; switching between the live and backtest tables works; and a series with
