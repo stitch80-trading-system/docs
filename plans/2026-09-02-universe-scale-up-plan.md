@@ -10,9 +10,11 @@ Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
 core: test, stabilise, land)** are complete. `trading-data-processing-core/develop` @ `1538265`
 carries the EMA Wave change-set — no repo now has uncommitted work.
 
-**Next up.** Phase 2 (chart viewer) and Phase 4 (instrument registry) are both unblocked.
-Phase 4 was gated on Phase 3 and is now free; Phase 2 remains the smallest piece in the plan.
-Phase 5 (data acquisition) is long-running and should start early.
+**Next up: Phase 2 (chart viewer)**, then Phase 4 (instrument registry) — both unblocked.
+A local stack is running with 14,543 real bars in `enriched_klines_backtest`, produced end to end
+by the post-Phase-3 engine, and a verified backfill recipe is written down. Handoff:
+`docs/plans/2026-09-05-phase2-handoff.md`. Phase 5 (data acquisition) is long-running and should
+start early.
 
 **Phase 3 outcome.** ~90 tests now cover the ~660 lines of strategy maths that had none, and the
 golden-file test pins the exact emitted signal set for a fixed BTCUSDT 4h slice under two
@@ -284,6 +286,20 @@ so it has no dependency on any other phase.
 **Deliberately simple:** the symbol list comes from `SELECT DISTINCT` on the
 table, not from a registry — the registry does not exist until Phase 4. Phase 8
 replaces it. Do not build a registry dependency here.
+
+**Amendment 2026-09-05 — task 2.3's ADX pane has no data.** Verified by loading
+14,543 BTCUSDT/ETHUSDT bars through the real pipeline: **`adx` is NULL in every
+row.** `AdxCalculator` is constructed only when `regime-filter.mode == "ADX"`
+(`IndicatorProcessor.kt:103-104`); the default is `"NONE"` and the only ADX
+overrides are HIP-3 symbols not yet loaded. So "ADX in a second pane" renders an
+empty pane for every instrument that exists locally today. Resolve deliberately:
+render an explicit "not computed for this instrument" state, flip the regime mode
+for one symbol and re-run the pipeline, or substitute a pane that always has data
+(`base_volume`). Decide before building 2.3 — do not ship an empty axis.
+
+**A local stack with real data now exists.** Setup, the verified backfill recipe,
+column semantics and the observed signal-type distribution are in
+`docs/plans/2026-09-05-phase2-handoff.md`. Start there rather than from scratch.
 
 **Done when:** a BTCUSDT 4h chart renders with ribbon, ADX pane and signal
 markers; switching between the live and backtest tables works; and a series with
