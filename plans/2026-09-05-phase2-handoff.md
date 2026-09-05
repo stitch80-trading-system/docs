@@ -46,7 +46,7 @@ Java is only needed for the Kotlin services. Before any `./gradlew`:
 `export JAVA_HOME=…/corretto-21.0.11/Contents/Home` — the default `java` is Corretto 25 and
 crashes the Kotlin daemon.
 
-### The stack is up and the database has 25,291 rows
+### The stack is up and the database has 27,251 rows
 
 Containers currently running: `timescaledb`, `kafka-1/2/3`, `schema-registry`, `kafka-connect`
 (plus pre-existing `conduktor-local`, `cdk-postgres-local`). Both JDBC sinks are registered and
@@ -65,6 +65,7 @@ Containers currently running: `timescaledb`, `kafka-1/2/3`, `schema-registry`, `
 | XYZ:NVDA | 1d | 298 | 2025-11-12 → 2026-09-05 | 271 | 2 |
 | XYZ:NVDA | 4h | 1,778 | 2025-11-12 → 2026-09-05 | **0** | 53 |
 | XYZ:XYZ100 | 1d | 328 | 2025-10-13 → 2026-09-05 | 0 | 9 |
+| XYZ:XYZ100 | 4h | 1,960 | 2025-10-13 → 2026-09-05 | 0 | 59 |
 
 `enriched_klines` (the **live** table) is **empty** — no real-time producers are running. The
 live/backtest toggle will show an empty live side until someone starts `binance-kafka-producer`.
@@ -137,20 +138,15 @@ block warns about, and it is now confirmed working end to end.
 **Kafka Streams picks up new topics on a metadata refresh**, so rows for a newly created topic can
 lag the loader finishing by a minute or two. Wait before concluding something is broken.
 
-### ⚠ Known bug: the Hyperliquid loader fails on large responses
+### Hyperliquid loader buffer ceiling — fixed 2026-09-05
 
-`xyz:XYZ100 4h` failed with:
-
-```
-DataBufferLimitException: Exceeded limit on max bytes to buffer : 262144
-```
-
-The loader's `WebClient` uses Spring's default 256 KB in-memory buffer, and a large
-`candleSnapshot` response exceeds it. `xyz:NVDA 4h` (1,778 bars) succeeded, so it is response-size
-dependent, not systematic. **This will bite Phase 5 hard** — 94 listings of 4h backfill. The fix is
-a one-liner (`maxInMemorySize` on the WebClient's exchange strategies) in
-`hyperliquid-historical-data-loader`. Not fixed here because it is outside Phase 2; recorded so it
-is not rediscovered mid-backfill. Workaround for now: narrower `startTime`/`endTime` windows.
+`xyz:XYZ100 4h` used to fail with `DataBufferLimitException: Exceeded limit on max bytes to
+buffer : 262144`. `fetchBatch` sends the whole remaining range and lets Hyperliquid cap the
+response server-side (~5,000 candles, ~704 KB worst case), while Spring WebClient buffered 256 KB.
+`xyz:NVDA 4h` at 245 KB passed while `xyz:XYZ100 4h` at 284 KB failed, so it looked
+instrument-specific. Now a configurable 4 MB ceiling —
+`hyperliquid.max-in-memory-size-bytes` — landed on `develop` @ `c103164`. No action needed;
+noted because the fix is why `XYZ:XYZ100 4h` is in the table above.
 
 ## 4. The data you will chart
 
@@ -211,7 +207,7 @@ someone eyeballing a tokenized-stock chart will notice it and ask.
 Finding F6. Under the default config `trailing-sl.strategy = "NONE"`, and the only exit path
 returns before it is reached; `exit.*` config exists but is unimplemented. So `ew_signal` holds
 **only `BUY` and `SELL`** — never `EXIT_LONG`/`EXIT_SHORT`, despite `CONTEXT.md` listing them.
-Confirmed against all 25,291 loaded rows. Do not build exit-marker rendering; do not debug their
+Confirmed against all 27,251 loaded rows. Do not build exit-marker rendering; do not debug their
 absence.
 
 ### EMA21_CONFLUENCE means something looser than it sounds
@@ -295,7 +291,7 @@ Charts v5; one Next.js app in two phases.
 ## 9. First moves
 
 1. Read the plan's Status and Phase 2 sections.
-2. Confirm the stack is still up (`docker ps`) and the row count still reads 25,291. If it was torn
+2. Confirm the stack is still up (`docker ps`) and the row count still reads 27,251. If it was torn
    down, §3 rebuilds it.
 3. Clone `trading-frontend` and settle the two questions in §7.
 4. Scaffold. The shell is Phase 8's too, so the API boundary is worth getting right even though only

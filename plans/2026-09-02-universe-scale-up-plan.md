@@ -11,7 +11,7 @@ core: test, stabilise, land)** are complete. `trading-data-processing-core/devel
 carries the EMA Wave change-set — no repo now has uncommitted work.
 
 **Next up: Phase 2 (chart viewer)**, then Phase 4 (instrument registry) — both unblocked.
-A local stack is running with 25,291 real bars in `enriched_klines_backtest` across nine
+A local stack is running with 27,251 real bars in `enriched_klines_backtest` across ten
 symbol/interval series — Binance crypto plus Hyperliquid HIP-3 tokenized stocks, an index and a
 commodity — all produced end to end by the post-Phase-3 engine. The frontend repo
 `stitch80-trading-system/trading-frontend` exists. Handoff:
@@ -309,13 +309,15 @@ the gap indicator needs no weekday special-casing for venue data. The
 weekend-gap problem belongs to Tier B Yahoo proxy data, which is not in the
 database yet.
 
-**Known defect blocking part of Phase 5:** `hyperliquid-historical-data-loader`
-fails on large `candleSnapshot` responses with `DataBufferLimitException:
-Exceeded limit on max bytes to buffer : 262144` — Spring WebClient's default
-256 KB buffer. Hit on `xyz:XYZ100 4h`; `xyz:NVDA 4h` (1,778 bars) succeeded, so
-it is response-size dependent. **Fix before the 94-listing backfill** (set
-`maxInMemorySize` on the WebClient exchange strategies). Workaround: narrower
-time windows.
+**Fixed 2026-09-05 — `hyperliquid-historical-data-loader` buffer ceiling.**
+Backfills failed with `DataBufferLimitException` because `fetchBatch` sends the
+whole remaining range and lets Hyperliquid cap the response server-side, while
+Spring WebClient buffered at most 256 KB. Measured against the live API: the
+venue caps at ~5,000 candles, worst case ~704 KB. `xyz:XYZ100 4h` (284 KB)
+failed where `xyz:NVDA 4h` (245 KB) passed, which disguised a systematic problem
+as an instrument-specific one. Now a configurable 4 MB ceiling, verified by
+re-running the failed job. Landed on `develop` @ `c103164` with regression tests
+against a local server. **Phase 5's backfill is unblocked.**
 
 **A local stack with real data now exists.** Setup, the verified backfill recipe
 for both loaders, column semantics, the HIP-3 wire-symbol casing rule and the
