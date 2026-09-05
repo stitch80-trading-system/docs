@@ -46,7 +46,7 @@ Java is only needed for the Kotlin services. Before any `./gradlew`:
 `export JAVA_HOME=…/corretto-21.0.11/Contents/Home` — the default `java` is Corretto 25 and
 crashes the Kotlin daemon.
 
-### The stack is up and the database has 27,251 rows
+### The stack is up and the database has 34,388 rows
 
 Containers currently running: `timescaledb`, `kafka-1/2/3`, `schema-registry`, `kafka-connect`
 (plus pre-existing `conduktor-local`, `cdk-postgres-local`). Both JDBC sinks are registered and
@@ -56,11 +56,14 @@ Containers currently running: `timescaledb`, `kafka-1/2/3`, `schema-registry`, `
 
 | symbol | interval | bars | range | adx rows | ew signals |
 |---|---|---|---|---|---|
+| BNBUSDT | 1d | 979 | 2024-01-01 → 2026-09-05 | 0 | 29 |
 | BTCUSDT | 1d | 2,805 | 2019-01-01 → 2026-09-05 | 0 | 78 |
 | BTCUSDT | 4h | 5,869 | 2024-01-01 → 2026-09-05 | 0 | 168 |
 | ETHUSDT | 4h | 5,869 | 2024-01-01 → 2026-09-05 | 0 | 183 |
 | SOLUSDT | 1d | 2,217 | 2020-08-11 → 2026-09-05 | 2,190 | 26 |
 | SOLUSDT | 4h | 5,869 | 2024-01-01 → 2026-09-05 | 5,842 | 98 |
+| XRPUSDT | 4h | 5,869 | 2024-01-01 → 2026-09-05 | 0 | 181 |
+| XYZ:AAPL | 1d | 289 | 2025-11-20 → 2026-09-05 | 0 | 5 |
 | XYZ:GOLD | 1d | 258 | 2025-12-22 → 2026-09-05 | 231 | 3 |
 | XYZ:NVDA | 1d | 298 | 2025-11-12 → 2026-09-05 | 271 | 2 |
 | XYZ:NVDA | 4h | 1,778 | 2025-11-12 → 2026-09-05 | **0** | 53 |
@@ -148,6 +151,11 @@ instrument-specific. Now a configurable 4 MB ceiling —
 `hyperliquid.max-in-memory-size-bytes` — landed on `develop` @ `c103164`. No action needed;
 noted because the fix is why `XYZ:XYZ100 4h` is in the table above.
 
+Both loaders also now report `totalApiCalls` on a job. It was declared and surfaced but never
+written, so every job claimed 0 calls (`develop` @ `614e21a` Hyperliquid, `5dae075` Binance).
+Useful when judging backfill cost: `XRPUSDT 4h` is 5,869 bars over 6 calls, and Hyperliquid's
+budget is ~60 calls/minute.
+
 ## 4. The data you will chart
 
 Two tables, same shape: `enriched_klines` (live) and `enriched_klines_backtest`. The task 2.4
@@ -207,7 +215,7 @@ someone eyeballing a tokenized-stock chart will notice it and ask.
 Finding F6. Under the default config `trailing-sl.strategy = "NONE"`, and the only exit path
 returns before it is reached; `exit.*` config exists but is unimplemented. So `ew_signal` holds
 **only `BUY` and `SELL`** — never `EXIT_LONG`/`EXIT_SHORT`, despite `CONTEXT.md` listing them.
-Confirmed against all 27,251 loaded rows. Do not build exit-marker rendering; do not debug their
+Confirmed against all 34,388 loaded rows. Do not build exit-marker rendering; do not debug their
 absence.
 
 ### EMA21_CONFLUENCE means something looser than it sounds
@@ -291,7 +299,7 @@ Charts v5; one Next.js app in two phases.
 ## 9. First moves
 
 1. Read the plan's Status and Phase 2 sections.
-2. Confirm the stack is still up (`docker ps`) and the row count still reads 27,251. If it was torn
+2. Confirm the stack is still up (`docker ps`) and the row count still reads 34,388. If it was torn
    down, §3 rebuilds it.
 3. Clone `trading-frontend` and settle the two questions in §7.
 4. Scaffold. The shell is Phase 8's too, so the API boundary is worth getting right even though only

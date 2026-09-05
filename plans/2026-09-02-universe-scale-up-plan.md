@@ -11,7 +11,7 @@ core: test, stabilise, land)** are complete. `trading-data-processing-core/devel
 carries the EMA Wave change-set — no repo now has uncommitted work.
 
 **Next up: Phase 2 (chart viewer)**, then Phase 4 (instrument registry) — both unblocked.
-A local stack is running with 27,251 real bars in `enriched_klines_backtest` across ten
+A local stack is running with 34,388 real bars in `enriched_klines_backtest` across thirteen
 symbol/interval series — Binance crypto plus Hyperliquid HIP-3 tokenized stocks, an index and a
 commodity — all produced end to end by the post-Phase-3 engine. The frontend repo
 `stitch80-trading-system/trading-frontend` exists. Handoff:
@@ -318,6 +318,15 @@ failed where `xyz:NVDA 4h` (245 KB) passed, which disguised a systematic problem
 as an instrument-specific one. Now a configurable 4 MB ceiling, verified by
 re-running the failed job. Landed on `develop` @ `c103164` with regression tests
 against a local server. **Phase 5's backfill is unblocked.**
+
+**Also fixed 2026-09-05 — `totalApiCalls` was dead in both loaders.** Declared
+on `JobState` and surfaced through `JobResponse`, but never written, so every
+job reported 0 calls. The count lives inside the pagination loop and had no way
+out of a `Flow<KlineData>`. Now reported on the progress, completed and failed
+paths in both loaders (`614e21a` Hyperliquid, `5dae075` Binance). This is the
+rate-limit budget Phase 5 needs to plan against: Hyperliquid allows ~60
+`candleSnapshot` calls/minute, and a 5,869-bar 4h backfill costs 6 calls on
+Binance.
 
 **A local stack with real data now exists.** Setup, the verified backfill recipe
 for both loaders, column semantics, the HIP-3 wire-symbol casing rule and the
