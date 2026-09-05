@@ -292,7 +292,7 @@ replaces it. Do not build a registry dependency here.
 **Amendment 2026-09-05 — ADX is per-`SYMBOL:interval`, and the chart must show both
 states.** `AdxCalculator` is constructed only when `regime-filter.mode == "ADX"`
 (`IndicatorProcessor.kt:103-104`), which is resolved per symbol and interval. A
-local dataset of 25,291 rows now covers every case: ADX present via genuine
+local dataset of 34,388 rows now covers every case: ADX present via genuine
 `application.conf` overrides (`XYZ:GOLD 1d`, `XYZ:NVDA 1d`), absent because no
 override matches (`XYZ:NVDA 4h` — overrides are 1d only), and absent by default
 (BTCUSDT, ETHUSDT). Same instrument, ADX on one interval and not the other. Task

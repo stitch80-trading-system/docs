@@ -1,6 +1,6 @@
 # Phase 2 handoff — chart viewer
 
-Date: 2026-09-05 (rev 3 — every environment claim below was **run and verified**, not inferred)
+Date: 2026-09-05 (rev 4 — every environment claim below was **run and verified**, not inferred)
 For: a fresh session picking up the universe scale-up at Phase 2.
 Parent plan: `docs/plans/2026-09-02-universe-scale-up-plan.md` — read its **Status** section, then
 **Phase 2**. This document is the delta.
@@ -63,7 +63,7 @@ Containers currently running: `timescaledb`, `kafka-1/2/3`, `schema-registry`, `
 | SOLUSDT | 1d | 2,217 | 2020-08-11 → 2026-09-05 | 2,190 | 26 |
 | SOLUSDT | 4h | 5,869 | 2024-01-01 → 2026-09-05 | 5,842 | 98 |
 | XRPUSDT | 4h | 5,869 | 2024-01-01 → 2026-09-05 | 0 | 181 |
-| XYZ:AAPL | 1d | 289 | 2025-11-20 → 2026-09-05 | 0 | 5 |
+| XYZ:AAPL | 1d | 289 | 2025-11-21 → 2026-09-05 | 0 | 5 |
 | XYZ:GOLD | 1d | 258 | 2025-12-22 → 2026-09-05 | 231 | 3 |
 | XYZ:NVDA | 1d | 298 | 2025-11-12 → 2026-09-05 | 271 | 2 |
 | XYZ:NVDA | 4h | 1,778 | 2025-11-12 → 2026-09-05 | **0** | 53 |
