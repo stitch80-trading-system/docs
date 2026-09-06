@@ -4,19 +4,58 @@ Date: 2026-09-02
 Status: approved for execution
 Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
 
-## Status — updated 2026-09-05
+## Status — updated 2026-09-05 (rev 3 — Phase 2 landed, Divergence+Momentum decommissioned)
 
-**Done and pushed.** Phase 0 (all nine repos), Phase 1 (monitoring), and **Phase 3 (processing
-core: test, stabilise, land)** are complete. `trading-data-processing-core/develop` @ `1538265`
-carries the EMA Wave change-set — no repo now has uncommitted work.
+**Done and pushed.** Phase 0 (all nine repos), Phase 1 (monitoring), **Phase 2 (chart viewer)**
+and **Phase 3 (processing core: test, stabilise, land)** are complete. All repos are clean and
+pushed: engine `7284639` · `devops` `c31e1c8` · `notification-service` `686161f` ·
+`trading-frontend` `88454a0`.
 
-**Next up: Phase 2 (chart viewer)**, then Phase 4 (instrument registry) — both unblocked.
-A local stack is running with 34,388 real bars in `enriched_klines_backtest` across thirteen
-symbol/interval series — Binance crypto plus Hyperliquid HIP-3 tokenized stocks, an index and a
-commodity — all produced end to end by the post-Phase-3 engine. The frontend repo
-`stitch80-trading-system/trading-frontend` exists. Handoff:
-`docs/plans/2026-09-05-phase2-handoff.md`. Phase 5 (data acquisition) is long-running and should
-start early.
+**Phase 2 outcome (2026-09-05).** `trading-frontend/develop` @ `88454a0`, pushed — a Next.js 16
+app with a read-only API over TimescaleDB and a `/charts` route on Lightweight Charts v5:
+candles, EMA(34) ribbon, EMA(8/21), ADX in a second pane, signal markers, symbol/interval
+pickers, live-vs-backtest toggle and the gap indicator. Verified end to end: deleting three
+mid-series bars produced the warning banner, an on-chart marker and a working click-to-jump.
+npm; the Docker service is profile-gated on host port 3001 (added in `devops` `9e55e94`).
+The Opus review found two paths that rendered a green "clean" over a series that had only been
+partly inspected — `limit` truncation, and an unparseable interval silently disabling gap
+detection. Both fixed: **"clean" now requires five conditions**, and that check must not be
+relaxed, since Phase 5 spot-checks 94 instruments through this UI. Two further rounds of user
+testing fixed a zoom that reset on every resize, a crosshair stuck in the library's default Magnet
+mode, and added an OHLC readout. Final state `88454a0`. Details and the full gotcha list:
+**`docs/plans/2026-09-05-phase2-outcome-handoff.md`**.
+
+**Divergence+Momentum decommissioned (2026-09-05), plus the stop-loss sweep groundwork.** Asked
+for mid-session and done: the strategy is **removed from the engine entirely** (~2,870 lines, 24
+files) and documented for possible future reimplementation — `docs/strategies/divergence-momentum.md`
+with a verbatim source snapshot beside it. Along the way, defect **`F11` is fixed** (RECENT_SWING now
+uses confirmed pivots via EMA Wave's own detector, no longer D+M's raw 11-candle buffer), and the
+engine now emits **all three stop prices on every signal bar** — `ew_sl_atr_*`, `ew_sl_swing_*`,
+`ew_sl_ribbon_*` — because the stop strategy only prices an already-detected signal and never
+changes which signals fire. **EMA Wave behaviour is provably unchanged: the Phase 3 golden files are
+byte-identical.** Engine tests went 108-with-1-failing to **99 with zero failing**. The July
+decommission list is now complete (see §7). Two consequences are recorded as amendments below:
+Phase 4's schema work shrank, and Phase 7's sweep grew but stayed cheap.
+
+**Next up: Phase 4 (instrument registry) — unblocked.**
+
+**The local stack was rebuilt clean on 2026-09-05** — torn down with `down -v` rather than
+migrating the Divergence+Momentum columns out of live data, then brought back up. The schema is now
+D+M-free with the six new `ew_sl_{atr,swing,ribbon}_*` stop prices (45 columns → 33). **Only
+smoke-test data was loaded** (1,486 rows, BTCUSDT 4h, 41 signals): the full 13-series dev dataset
+was deliberately *not* rebuilt, because tasks 5.4/5.5 below reload all of those underlyings at
+greater depth and task 5.2 changes the ingestion schema first.
+
+**That smoke test found a real bug.** The connector config lived in two places —
+`register-sink.sh` had it inlined while the `enriched-klines*.json` templates beside it were
+referenced by nothing. They drifted, the script won, and on a fresh stack the JDBC sink died with
+*"Table is missing fields … and auto-evolution is disabled"* — stopping **every** row, not just the
+new columns. Fixed in `devops` `66e15c7`: the templates are now the single source of truth. Worth
+knowing before Phase 5 trusts a backfill, because the failure is silent from the loader's side —
+jobs report COMPLETED and Kafka fills up while TimescaleDB stays empty.
+
+Phase 5 (data acquisition) is long-running and should start early; use `/charts` for its
+per-listing spot-check (task 5.8).
 
 **Phase 3 outcome.** ~90 tests now cover the ~660 lines of strategy maths that had none, and the
 golden-file test pins the exact emitted signal set for a fixed BTCUSDT 4h slice under two
@@ -455,6 +494,31 @@ The two NVDA rows read together are the situation for most of this universe: the
 Binance perp has real venue bars but too few (Tier C), while Yahoo has ten years
 of proxy bars (Tier B). Neither may gate capital.
 
+**Amendment 2026-09-05 — how wide `strategy_overrides` must be depends on the Divergence+Momentum
+decision, and stop-loss is not per-symbol today.** Raised while reviewing Phase 2. Two things to get
+right:
+
+*How wide the jsonb must be depends entirely on whether Divergence+Momentum survives.* There are
+**two independent override blocks**, and they are very unevenly sized (verified 2026-09-05):
+
+| Block | Per-symbol override keys in use |
+|---|---|
+| `ema-wave.overrides` | **`regime-filter.mode` only** — 11 entries, all `:1d` |
+| `signal.overrides` (Divergence+Momentum) | 18 keys — `divergence.*`, `momentum.*`, `stoch-trigger.*`, `htf-veto.*`, `mode` |
+
+**Resolved 2026-09-05: D+M was removed from the engine** (`trading-data-processing-core` @
+`c8e4150`). The per-symbol override surface is now **11 blocks, every one of them nothing but
+`regime-filter.mode`** — so `strategy_overrides jsonb` needs to model little more than the
+`{"regime_filter":{…}}` example already in this plan, and 4.2 is close to done as drafted. The
+three-level merge (`SYMBOL:interval → interval → default`) must still survive the move.
+
+*Stop-loss config is new tuning work, not migration.* Verified 2026-09-05: **zero** per-symbol SL
+overrides exist. `stop-loss { strategy = "ATR_OFFSET", atr-multiplier = 1.0, … }` and `trailing-sl
+{ strategy = "NONE", … }` are global. So "tie SL to the instrument" means *deciding* a per-instrument
+stop, which needs per-instrument backtest evidence the way each ADX override carries its profit-factor
+justification. Phase 4 must be able to *hold* it; Phase 6/7 produces it. **This does not widen Phase
+4's "done when".**
+
 | # | Task | Model |
 |---|---|---|
 | 4.1 | Write ADR 0002 — instrument registry, and its boundary with ADR 0001. | Opus (high) |
@@ -545,6 +609,40 @@ equity curve.
 **Expect:** far fewer than 94 will pass. The research says so itself — 94
 markets is more than one strategy should carry.
 
+**Amendment 2026-09-05 — "variants" means exit variants, not stop-placement strategies, and
+nothing in this plan compares the three.** Raised while reviewing Phase 2. Two different things get
+called "SL strategy" and only one of them is swept:
+
+- **Engine `stop-loss.strategy`** — `ATR_OFFSET` (default), `RECENT_SWING`, `RIBBON_OFFSET`. This
+  decides *where the initial stop goes*, and under ADR 0001 the engine owns it. It is set in
+  `application.conf` and baked into `ew_sl_price` at signal time.
+- **Analyzer variants V1–V6** — V1-SL, V2-NoSL, V3-BE1R, V4-BE2R, V5-Multi, V6-MBE1R. These decide
+  *what happens to the stop after entry* (breakeven at 1R, at 2R, multi-position). This is what task
+  7.3 sweeps.
+
+Task 7.1 runs the engine backtest branch **once**, so the whole session is measured at a single
+`stop-loss.strategy` — the `ATR_OFFSET` default. Comparing the three would need N engine runs plus
+N export and analysis passes, and that is **not currently in any phase**.
+
+**Resolved 2026-09-05 — the full sweep is now cheap, and the engine already emits what it needs.**
+The user asked for V1–V6 across **all three stop strategies** for every instrument. Two findings
+made that far less costly than it looks:
+
+- `computeEmaWaveStopLoss` post-processes an **already-detected** signal. The stop strategy sets a
+  price; it never changes which signals fire. So all three can be computed in a single engine pass —
+  no need to re-run the backfill three times.
+- **`F11` is fixed** and `RECENT_SWING` now uses confirmed pivots via EMA Wave's own
+  `EmaWaveSwingPivotDetector`, configured by `app.ema-wave.stop-loss.swing-*` instead of D+M's
+  pivot config (engine `3441640`).
+
+The engine now emits `ew_sl_atr_price/pct`, `ew_sl_swing_price/pct` and `ew_sl_ribbon_price/pct` on
+every signal bar, alongside the unchanged `ew_sl_price`/`ew_sl_strategy` that live trading reads.
+
+**Task 7.3 therefore becomes: 94 listings x intervals x 6 variants x 3 stop strategies** — 18
+configurations per listing-interval, ~3,384 analyzer runs over **one** engine dataset. That is
+Python CPU only. Task 7.5's analysis must handle the 3x wider result matrix, and every reported
+number must name its stop strategy as well as its variant and tier.
+
 ---
 
 ## Phase 8 — Frontend: admin and backtest views
@@ -582,8 +680,23 @@ loop. Never accept an agent's finding without checking the claim that matters.
 
 - ADR 0002: instrument registry (Phase 4).
 - Update `CONTEXT.md`: add Registry, Universe Version, Tier, Cluster, Listing.
-- Execute the July decommission list: archive `divergence_momentum`, remove
-  root-level CSV and tarball leftovers, drop the CoinGecko connector.
+- **July decommission list: COMPLETE (2026-09-05).** `divergence_momentum` removed from the engine
+  and documented; root-level CSV/tarball leftovers deleted (12 files, 1.7 MB — Feb-2026 ad-hoc
+  exports of the now-deleted D+M columns, plus a tarball snapshot of a repo that exists as a live
+  clone beside it); CoinGecko connector removed. The CoinGecko piece turned out to be **dead
+  config**: `coingecko-markets-source.json` pointed at
+  `com.stitch80.connect.coingecko.CoinGeckoSourceConnector`, whose implementation lives in a
+  *different* project (`DataflowLabProjects/crypto-streams-analytics`) and was never here — it was
+  not loaded in kafka-connect, so registering it would have failed. Removed the two connect files,
+  the `PRODUCTION.md` paragraph, and `COINGECKO_API_KEY` from `.env`/`.env.example`. The
+  `raw.coingecko.markets` case in `CopartitionValidatorTest` was **renamed, not deleted**, so the
+  "topics matching no pattern are ignored" coverage is unchanged.
+  **`divergence_momentum` is DONE (2026-09-05)** — and it went further than the July wording
+  ("disable in engine config"): the strategy was **removed from the engine entirely** and
+  documented for possible future reimplementation as a separate module.
+  Engine `c8e4150`, devops `354f9ff`, notification-service `686161f`. ~2,870 lines and 24 files.
+  Reference: `docs/strategies/divergence-momentum.md`, with a verbatim source snapshot beside it.
+  EMA Wave behaviour is provably unchanged — the Phase 3 golden files are byte-identical.
 - Re-run the screener monthly. The research expires — funding is a 14-day
   average and volume is one snapshot.
 
