@@ -10,13 +10,13 @@ therefore emergent: a property of whichever producer last ran, with no way to ex
 downside in the same breath — 94 listings onboarded with no engine change, and because
 nothing declared what should have arrived, four ingestion failures went silent.
 
-We decided a registry in Postgres owns which instruments exist, where they trade, and
+We decided a registry in Postgres owns which listings exist, where they trade, and
 what they cost. It is published to the compacted topic `config.instruments` and consumed
 by the engine as a global store. The engine keeps owning strategy semantics; ADR 0001 is
 unchanged and unweakened by this decision. HOCON remains the source of default strategy
-parameters, and the registry supplies only per-instrument overrides of those defaults,
-layered by the same HOCON `withFallback` merge that exists today. A registry the engine
-cannot reach leaves it running on HOCON defaults rather than stopping.
+parameters, and the registry supplies only (listing, interval)-scoped overrides of those
+defaults, layered by the same HOCON `withFallback` merge that exists today. A registry the
+engine cannot reach leaves it running on HOCON defaults rather than stopping.
 
 A listing's symbol is not one string but three, and task 5.1b existed because conflating
 them produces an empty backfill, never an error. The `seed_symbol` is the research short
@@ -24,13 +24,14 @@ name the screener works from (`BTC`). The `api_symbol` is what the venue's own A
 expects — `BTCUSDT` on Binance, lowercase `xyz:CL` on Hyperliquid. The `storage_symbol` is
 the key TimescaleDB and the config overrides are written against — `BTCUSDT`, uppercase
 `XYZ:CL`; this is the same namespace CONTEXT.md's Wire symbol entry already names, folded
-here into the three-way vocabulary the registry needs. Seventy of the 94 listings differ
-between seed and storage symbol, and 24 differ between API and storage symbol by case
-alone.
+here into the three-way vocabulary the registry needs, though CONTEXT.md's own example
+there (`xyz:GOLD`) is written in the API's lowercase casing rather than storage casing, a
+mismatch being corrected separately. Seventy of the 94 listings differ between seed and
+storage symbol, and 24 differ between API and storage symbol by case alone.
 
 Tier is a property of `(listing, interval)`, not of the listing alone, which is why
 `universe_member` is one row per interval rather than an `intervals[]` array on the
-listing. `XYZ:GOLD` is Tier C at 4h with 629 bars and unusable at 1d with 106 bars — the
+listing. `XYZ:GOLD` is Tier A at 4h with 1,547 bars and Tier C at 1d with 259 bars — the
 same listing, opposite verdicts, because the verdict belongs to the interval's bar count,
 not to the asset.
 
@@ -76,7 +77,7 @@ holds: if Phase 7 sweeps trailing-SL modes, F12 and the gap fill must be fixed f
 
 ## Consequences
 
-- Adding an instrument becomes a registry edit rather than a producer deployment; the
+- Adding a listing becomes a registry edit rather than a producer deployment; the
   engine's topic-pattern subscription stays the data path, and the registry becomes the
   authority on which of those symbols is processed.
 - Every backtest can record `universe_version_id`, so any Phase 7 run is reproducible
