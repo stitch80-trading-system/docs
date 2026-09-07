@@ -257,7 +257,24 @@ that has not itself been tested is not a control.**
 
 ---
 
-## 5. Engine defects this phase filed — none are Phase 6's to fix
+## 5. Engine defects this phase filed — deferred until after Phase 7
+
+**Sequencing decision (2026-09-07): all four are points to consider *after* the comprehensive
+Phase 7 backtest, not before it.** The reasoning is sound — Phase 7 measures what the engine does
+today, and changing the engine first would invalidate the measurement it is meant to produce.
+Phase 7 also tells you which of these are worth the Kotlin work at all: if V3-BE1R does not win
+the sweep, the missing breakeven logic stops mattering.
+
+> **One condition attaches to that deferral, and it is not optional.**
+> Defect 1 (F12) and defect 2 (the gap fill) are **latent only while `trailing-sl.strategy = "NONE"`**.
+> Both live in the trailing-SL path, which the shipped config never reaches. So the deferral is
+> safe for a Phase 7 that sweeps *initial* stop strategies — those are post-processable from the
+> three stop prices the engine already emits on every signal bar, with no engine change.
+> **If Phase 7 decides to sweep trailing-SL modes, F12 and the gap fill must be fixed first.**
+> Turning trailing SL on with F12 present means the engine loses stop events on exactly the bars
+> where a reversal and a stop coincide — the bars that matter most — and fills gapped exits at the
+> stop price rather than the open. Any trailing-SL number produced before those fixes is not
+> measuring the system you would deploy.
 
 From `docs/reports/2026-09-06-phase6-adr0001-reconciliation.md`, in priority order:
 
