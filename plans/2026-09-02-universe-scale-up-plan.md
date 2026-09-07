@@ -4,6 +4,29 @@ Date: 2026-09-02
 Status: approved for execution
 Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
 
+## Status — updated 2026-09-07 (rev 5 — Phase 6 landed)
+
+**Phase 6 is done and pushed** — `backtest-analyzer/develop` @ `3fc1ad5`, fifteen commits, test
+suite from **zero to 213**. Six new modules, one binding spec (`ema_wave/EXECUTION_MODEL.md`), and
+three reports. Outcome and handoff: **`docs/plans/2026-09-07-phase6-outcome-handoff.md`**.
+
+**The finding that changes the plan: at 4h the strategy has no edge to pay costs out of.** BTCUSDT
+V1-SL is **+2.0% at PF 1.01** with every fee and funding rate zeroed, and **−17.7% at PF 0.94**
+with them modelled. At 1d it is +19.0% net, PF 1.40; the ten-name 1d portfolio is +388.5%, PF 1.53.
+Nothing at 4h approaches the July gate on any variant or instrument.
+
+**Two decisions are now blocking Phase 7**, both in the handoff §4: whether the after-cost PF ≥ 1.5
+gate applies per-instrument (V1-SL scores 1.40 and fails) or per-portfolio (1.53 and passes); and
+whether 4h is carried at all. **V3-BE1R, the July go-live policy, is not engine-expressible** — the
+engine has no breakeven logic — so Phase 7 must rank on V1-SL.
+
+Phase 6 also filed four engine defects, none of them Phase 6's to fix. The urgent one is **F12**:
+a reversal overwrites an open position with no exit emitted and no stop check. Fix it before
+enabling trailing SL.
+
+**Next up: Phase 4 (instrument registry) — the only thing blocking both Phase 7 and Phase 8.**
+`ema_wave/registry.py` now defines exactly the interface it must satisfy.
+
 ## Status — updated 2026-09-05 (rev 3 — Phase 2 landed, Divergence+Momentum decommissioned)
 
 **Done and pushed.** Phase 0 (all nine repos), Phase 1 (monitoring), **Phase 2 (chart viewer)**
