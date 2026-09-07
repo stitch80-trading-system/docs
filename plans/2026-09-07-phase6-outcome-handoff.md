@@ -200,6 +200,63 @@ Three caveats on this sweep, all making it stage-1 evidence rather than conclusi
 
 ---
 
+## 4c. Admission ordering, and what it revealed about portfolio variance (2026-09-07)
+
+`backtest-analyzer/develop` @ `d4953a0`. **249 tests.**
+
+§4b called ranked admission a "free improvement" and the sweep dimension to prioritise. **That was
+wrong, and measuring it produced something more useful than the fix would have.**
+
+`portfolio.py` now takes `--admission-order` with five orderings — `alphabetical` (unchanged
+default), `adx`, `trailing-pf`, `stop-distance`, `random` — each constrained to information
+available at the admission bar. `trailing-pf`'s closed-trade set is built incrementally at the two
+points a trade closes, so the structure cannot see forward rather than relying on a filter a later
+edit could drop. ADX lives in `indicators.py` as a port of `AdxCalculator.kt`, validated exact
+against the engine's stored `adx` — zero difference over 721 bars.
+
+### No ordering is distinguishable from chance
+
+Tier A 1d, 32 series, V1-SL, caps 10/2. Control = `random` reseeded per bar, 40 seeds.
+
+| | return | PF | percentile of random (ret / PF) |
+|---|---|---|---|
+| random control | **+130% … +981%** (median 333) | **1.16 … 1.57** | — |
+| trailing-pf | +333.2% | 1.28 | 50th / 58th |
+| alphabetical | +361.0% | 1.28 | 52nd / 58th |
+| adx | +389.6% | 1.27 | 55th / 48th |
+| stop-distance | +500.5% | 1.35 | 72nd / 82nd |
+
+All four sit inside the control distribution. `stop-distance` leads, but with four strategies one
+landing near the 80th percentile is what chance looks like. **The default stays `alphabetical`
+because there is nothing measurably better to change it to.**
+
+### The finding that matters: portfolio results are wildly path-dependent
+
+**A tie-break rule carrying no information moves the headline return by 7.5x** (+130% to +981%),
+and **only 2 of 40 orderings clear the PF 1.5 gate.** Whether the Tier A 1d universe "passes"
+can therefore be decided by an arbitrary tie-break.
+
+Profit factor is far more stable than return — 1.16–1.57 against a 7.5x return spread — which
+retroactively validates gating on PF rather than return.
+
+**Consequence for Phase 7: gate on a distribution, not a point estimate.** A single portfolio
+backtest number is one draw from something very wide. Something like "the 25th percentile across
+N seeded orderings must clear 1.5" is a gate that means what it says.
+
+The published 10-name portfolio is the stable exception — PF 1.52–1.53 across 30 orderings, 30/30
+clearing the gate — because with 10 series against a concurrency cap of 10, only the cluster cap
+ever binds. Cap pressure is what makes ordering matter, so this effect **grows as the universe
+grows**.
+
+### A methodological note worth carrying
+
+The first version of this sweep used a `random` control that reseeded once per run rather than per
+bar, making it a single fixed permutation — bit-identical to `alphabetical` at n=2. The conclusion
+happened to survive the correction, but it was unearned until the control was fixed. **A control
+that has not itself been tested is not a control.**
+
+---
+
 ## 5. Engine defects this phase filed — none are Phase 6's to fix
 
 From `docs/reports/2026-09-06-phase6-adr0001-reconciliation.md`, in priority order:
