@@ -19,11 +19,16 @@ the current numbers and a named cause for each delta.
 | BTCUSDT **1d** V1-SL | +54.5% | **+19.0%**, PF 1.40 | survives |
 | BTCUSDT 1d V3-BE1R | +59.8%, PF 2.13 | +21.7%, PF 1.54 | survives, not engine-expressible |
 
-**At 4h the strategy has no edge to pay costs out of.** Re-run with every fee and funding rate set
-to zero, V1-SL returns **+2.0% at PF 1.01** — a coin flip over 448 trades. With real costs it
-returns **−17.7% at PF 0.94**: those 448 round trips at 10 bps on a compounding notional consume
-$19,769 against a $100,000 deposit. No variant is profitable at 4h, and only two are even
-break-even costless. This was invisible before Phase 6 because no cost model existed.
+**On BTCUSDT at 4h the strategy has no edge to pay costs out of.** Re-run with every fee and
+funding rate set to zero, V1-SL returns **+2.0% at PF 1.01** — a coin flip over 448 trades. With
+real costs it returns **−17.7% at PF 0.94**: those 448 round trips at 10 bps on a compounding
+notional consume $19,769 against a $100,000 deposit. No variant is profitable **on this
+instrument** at 4h, and only two are even break-even costless. This was invisible before Phase 6
+because no cost model existed.
+
+> **Amended 2026-09-07 — do not read this as a claim about 4h in general.** BTCUSDT turns out to be
+> among the *worst* 4h names. Swept across all 79 Tier A 4h series, V1-SL is profitable on 40 and
+> six clear PF 1.5. See §7.
 
 At 1d the same strategy on the same instrument returns +20.5% costless and **+19.0% net** — 73
 trades, $1,449 of fees, PF 1.45 falling to 1.40. The interval, not the strategy, is what the cost
@@ -122,13 +127,15 @@ The July rule is **after-cost profit factor ≥ 1.5**.
 - **V1-SL at 1d on BTCUSDT scores PF 1.40 — it fails.**
 - V3-BE1R scores 1.54 and passes, but is not engine-expressible: the engine has no breakeven logic,
   so that number describes behaviour the deployed system cannot produce.
-- The 10-name 1d **portfolio** on V1-SL scores **PF 1.53** and passes.
+- The 10-name 1d **portfolio** on V1-SL scores **PF 1.53** and passes — and that figure is stable,
+  holding at 1.52–1.53 across 30 admission orderings (§7).
 
 So the gate's verdict depends on whether it is applied per-instrument or at portfolio level, and
 the plan does not say which. That is a decision to settle before Phase 7, not something the
 simulator can resolve.
 
-Nothing at 4h approaches the gate on any variant.
+Nothing at 4h approaches the gate on BTCUSDT, on any variant. **Amended 2026-09-07:** six other
+instruments do clear PF 1.5 at 4h — see §7.
 
 ---
 
@@ -154,3 +161,37 @@ python3 portfolio.py --symbols BCHUSDT,BNBUSDT,LINKUSDT,ZECUSDT,ATOMUSDT,UNIUSDT
 Input CSVs are git-ignored and exported from `enriched_klines_backtest`; the export queries are in
 the Phase 6 handoff. `analyze.py` reads the legacy generic names for BTCUSDT and
 `{signals,candles}_{symbol}_{interval}.csv` for everything else.
+
+
+---
+
+## 7. Amendments, 2026-09-07
+
+This report was written from BTCUSDT alone. Three of its claims did not survive being tested
+against the rest of the universe. The numbers above are all still correct **for BTCUSDT**; what
+follows corrects the generalisations drawn from them. Full detail:
+`plans/2026-09-07-phase6-outcome-handoff.md` §4b and §4c.
+
+**A1 · 4h is not barren.** Across all 79 Tier A venue 4h series, V1-SL is profitable after costs on
+**40**, and **six clear PF 1.5** — EWYUSDT 2.50, XYZ:MU 1.92, XYZ:SNDK 1.84, LITUSDT 1.77,
+XYZ:EWY 1.55, TRUMP 1.53. Five of those six are equity or index names that are Tier C at 1d, i.e.
+exactly the instruments with no 1d alternative. Traded blind as a whole universe 4h is still
+catastrophic (−82.7%, PF 0.97) — gross **+40.7%** against **$125,080** of fees — but "no edge" was
+the wrong description. The edge is real and too thin to clear the gate unfiltered.
+
+**A2 · 1d wins on gross, not only on costs.** Same 78 instruments, same caps, no selection:
+4h returns +40.7% gross and −82.7% net; 1d returns **+287.3% gross** and **+252.3% net**. The daily
+edge is roughly seven times larger before a single fee is charged.
+
+**A3 · The ADX regime filter does not rescue 4h.** Swept with a port of `AdxCalculator.kt` validated
+exact against the engine's stored `adx`. At 1d, mild filtering (ADX ≥ 15) is a modest real gain
+(+252% → +309%, PF 1.18 → 1.22). At 4h the response is erratic and PF never exceeds 1.08. Neither
+interval reaches PF 1.5 at any threshold.
+
+**A4 · Portfolio point estimates are unreliable; profit factor is not.** Admission tie-break order
+carries no information, yet across 40 seeded orderings the Tier A 1d portfolio returns anywhere
+from **+130% to +981%**, with PF **1.16–1.57** and only **2 of 40** clearing the gate. Profit factor
+is far more stable than return, which is why the July gate was right to use it. **A single
+portfolio number in this report is one draw from a wide distribution** — the 10-name figure above
+is the stable exception, because with 10 series against a concurrency cap of 10 the cap barely
+binds. Phase 7 should gate on a percentile of a distribution, not a point estimate.
