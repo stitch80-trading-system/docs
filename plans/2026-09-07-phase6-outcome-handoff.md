@@ -67,9 +67,26 @@ did not exist before 2019-09-08.
    **1.53 and passes**. Per-instrument PF still ranks candidates for admission — it just no longer
    gates on its own.
 
-2. **4h is dropped.** Nothing at 4h approaches the gate on any variant or any instrument, and the
-   costless re-run shows PF 1.01 — there is no edge there for a regime filter to rescue. Phase 7 is
-   1d-only, which roughly halves its cost.
+2. **4h is dropped — provisionally, and for a narrower reason than first recorded.**
+
+   The original wording here said "nothing at 4h approaches the gate on any variant or any
+   instrument, and the costless re-run shows PF 1.01 — there is no edge for a regime filter to
+   rescue." **Both halves were wrong**, and the correction matters:
+
+   - The claim generalised from BTCUSDT, which is one of the *worst* names at 4h. Across 11
+     instruments, V1-SL is profitable at 4h on 4 of 11 (BCHUSDT +65.5%, LINKUSDT +39.1%,
+     BNBUSDT +43.0%), and best-of-six-variants is profitable on 9 of 11. There **is** an edge at
+     4h. What there isn't, on any of the 11, is a profit factor reaching 1.5 — they cluster at
+     1.0–1.35. At 1d, 4 of 11 clear it.
+   - "No edge for a filter to rescue" does not follow from an aggregate PF of 1.01. A filter
+     selects a subset rather than scaling the whole; PF 1.01 overall is consistent with PF 1.6 on
+     high-ADX bars and 0.7 on low-ADX ones. And because fees dominate at 4h ($19,769 on 448
+     BTCUSDT trades), halving trade count roughly halves the drag. **A regime filter is a larger
+     lever at 4h than at 1d.**
+
+   So the operative reason to drop 4h is that its edge is too thin to clear the gate *unfiltered*,
+   while 1d's is not. **Revisit if the regime-filter sweep changes the picture** — that sweep is
+   the one experiment that could legitimately reopen 4h.
 
 ### What decision 2 costs, and it is not small
 
