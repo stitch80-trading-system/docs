@@ -119,6 +119,87 @@ decisions; neither is needed for Phase 7 to start.
    handoff. Zero per-symbol SL overrides exist; `stop-loss` and `trailing-sl` are global. Phase 4
    must be able to hold it.
 
+## 4b. Post-decision evidence (2026-09-07): the full 79-instrument sweep and the ADX filter
+
+Everything in §4 was decided on BTCUSDT alone. It has since been re-run across the whole Tier A
+4h universe and, for a fair comparison, the same 78 instruments at 1d. **The decision to drop 4h
+holds, but almost every supporting claim in §4 was wrong or too narrow.**
+
+### The fair comparison — same 78 instruments, V1-SL, same caps, no selection
+
+| | 4h | 1d |
+|---|---|---|
+| net return | **−82.7%** | **+252.3%** |
+| PF | 0.97 | 1.18 |
+| MaxDD | 96.8% | 39.0% |
+| trades | 5,182 | 821 |
+| fees | $125,080 | $26,243 |
+| **gross return** | **+40.7%** | **+287.3%** |
+
+Fees are why 4h collapses, but the gross edge at 1d is **seven times larger before any cost**. It
+is not purely a cost story: daily bars capture more signal.
+
+### Per-instrument, V1-SL
+
+| | 4h | 1d (all 78) | 1d (Tier A, 32) |
+|---|---|---|---|
+| profitable after costs | 40/79 | 44/78 | **26/32** |
+| clearing PF 1.5 | 6/79 | 26/78 | **16/32** |
+
+4h is **not** barren — 40 instruments are profitable, and six clear PF 1.5 individually (EWYUSDT
+PF 2.50, XYZ:MU 1.92, XYZ:SNDK 1.84, LITUSDT 1.77, XYZ:EWY 1.55, TRUMP 1.53). Five of those six
+are equity/index names that are Tier C at 1d. 1d still dominates on every measure.
+
+### Blind portfolio trading clears the gate at neither interval
+
+| 1d portfolio | return | PF | MaxDD |
+|---|---|---|---|
+| all 78 names | +252.3% | 1.18 | 39.0% |
+| Tier A only (32) | +361.0% | 1.28 | 26.3% |
+| the 10 hand-picked names | +388.5% | **1.53** | 22.7% |
+
+**This is the finding that should shape Phase 7.** Only a selected subset clears PF 1.5. Phase 7's
+deliverable is therefore a **selection rule**, not a ranking. The raw material is good — half of
+Tier A 1d instruments clear PF 1.5 individually.
+
+Related and cheap: when a cap binds, admission is by `(cluster_id, symbol)` **alphabetical order**.
+The Tier A 1d run rejected 953 signals that way, admitting `AAVEUSDT` over `ZECUSDT` (the
+universe's best name at PF 2.78) for no reason but the letter A. Ranked admission is a free
+improvement and a priority sweep dimension.
+
+### The ADX regime filter does not rescue 4h
+
+Swept with a Python port of `AdxCalculator.kt` **validated exact against the engine's own stored
+`adx`** — zero difference across 721 bars on XYZ:GOLD, XYZ:NVDA and XYZ:CL.
+
+| ADX ≥ | 1d return / PF | 4h return / PF |
+|---|---|---|
+| 0 (none) | +252.3% / 1.18 | −72.8% / 0.98 |
+| 15 | **+308.7% / 1.22** | −68.1% / 0.98 |
+| 20 | +103.8% / 1.15 | −109.2% / 0.95 |
+| 25 | +65.3% / 1.12 | −7.0% / 1.00 |
+| 30 | +24.4% / 1.07 | +253.9% / 1.08 |
+
+- **1d:** mild filtering (ADX ≥ 15) is a real but modest improvement — +252% → +309%, PF 1.18 →
+  1.22, MaxDD 39% → 32%. Tighter thresholds degrade it sharply.
+- **4h:** erratic and not a trend. PF never exceeds 1.08. The +253.9% at ADX ≥ 30 carries PF 1.08
+  and a 63% drawdown — variance, not edge.
+- **Neither interval reaches the PF 1.5 portfolio gate at any threshold.**
+
+**Conclusion: the filter is not the lever that reopens 4h**, and a full engine replay to confirm
+this exactly is probably not worth its cost. Mild ADX filtering at 1d is worth testing properly.
+
+Three caveats on this sweep, all making it stage-1 evidence rather than conclusive:
+1. Filtering happens in Python, so it does not model the engine's **cooldown interaction** —
+   suppressing a signal also changes `emaWaveLastSignalBar`, which could let a later signal
+   through. This is a lower bound on signal count.
+2. The in-process runs skip **G2 segmentation**, so the unfiltered 4h baseline reads −72.8% here
+   against −82.7% from the CLI path. Directional conclusions are unaffected; absolute figures
+   differ.
+3. Single variant, single sweep, in-sample.
+
+---
+
 ## 5. Engine defects this phase filed — none are Phase 6's to fix
 
 From `docs/reports/2026-09-06-phase6-adr0001-reconciliation.md`, in priority order:
