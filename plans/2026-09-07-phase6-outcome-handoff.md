@@ -60,16 +60,39 @@ the regression report. The largest is not a code change: the published numbers w
 Binance **spot**, and the instrument that would actually trade is the **USDT-M perpetual**, which
 did not exist before 2019-09-08.
 
-## 4. Decisions this leaves for you
+## 4. Decisions — settled 2026-09-07
 
-1. **Does the July gate apply per-instrument or per-portfolio?** After-cost PF ≥ 1.5. V1-SL at 1d
-   on BTCUSDT scores **1.40 and fails**. The ten-name 1d portfolio on V1-SL scores **1.53 and
-   passes**. V3-BE1R scores 1.54 but is not engine-expressible. The plan does not say which level
-   the gate applies at, and the answer changes the verdict. **Settle this before Phase 7.**
+1. **The gate applies at portfolio level.** After-cost PF ≥ 1.5, measured on the portfolio rather
+   than per instrument. V1-SL at 1d on BTCUSDT scores 1.40 alone; the ten-name 1d portfolio scores
+   **1.53 and passes**. Per-instrument PF still ranks candidates for admission — it just no longer
+   gates on its own.
 
-2. **Is 4h worth carrying at all?** Nothing at 4h approaches the gate on any variant or any
-   instrument. Phase 7's cost is roughly halved if 4h is dropped, and the evidence for dropping it
-   is now strong. The counter-argument is that a regime filter might change it — untested.
+2. **4h is dropped.** Nothing at 4h approaches the gate on any variant or any instrument, and the
+   costless re-run shows PF 1.01 — there is no edge there for a regime filter to rescue. Phase 7 is
+   1d-only, which roughly halves its cost.
+
+### What decision 2 costs, and it is not small
+
+**The capital-gating universe shrinks from 79 series to 33, all crypto.**
+
+| | Tier A venue series | families |
+|---|---|---|
+| 4h | 79 | crypto 52, equity 16, commodity 7, index 4 |
+| **1d** | **33** | **crypto 33** |
+
+46 symbols are Tier A at 4h and not at 1d — including **every** equity (16), commodity (7) and
+index (4) listing in the universe. At 1d those carry 140–529 bars and median signal counts of 3–5,
+so they are Tier C: signal-only, may not gate capital. Their daily evidence exists only as Tier B
+Yahoo proxy data, which may never gate capital at any signal count.
+
+So Phase 7 answers "does EMA Wave work?" **for crypto perpetuals only.** The TradFi half of the
+universe is not rejected — it is unmeasurable at 1d today. Those listings dated 2025-11 → 2026-04
+and auto-promote to Tier A as bars accumulate, at roughly 30 signals, so **re-run
+`coverage_report.py` before each Phase 7 session** rather than trusting this table.
+
+If the TradFi families matter sooner, the options are to re-open 4h for those ~27 listings
+specifically, or to accept Tier B proxy evidence for family-level triage only. Both are later
+decisions; neither is needed for Phase 7 to start.
 
 3. **V3-BE1R is not implementable.** The July decision named it as the go-live policy. The engine
    has no breakeven logic. Either implement breakeven in the engine or choose V1-SL, which is the

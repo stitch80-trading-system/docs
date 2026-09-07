@@ -15,10 +15,14 @@ V1-SL is **+2.0% at PF 1.01** with every fee and funding rate zeroed, and **−1
 with them modelled. At 1d it is +19.0% net, PF 1.40; the ten-name 1d portfolio is +388.5%, PF 1.53.
 Nothing at 4h approaches the July gate on any variant or instrument.
 
-**Two decisions are now blocking Phase 7**, both in the handoff §4: whether the after-cost PF ≥ 1.5
-gate applies per-instrument (V1-SL scores 1.40 and fails) or per-portfolio (1.53 and passes); and
-whether 4h is carried at all. **V3-BE1R, the July go-live policy, is not engine-expressible** — the
-engine has no breakeven logic — so Phase 7 must rank on V1-SL.
+**Both blocking decisions are settled (2026-09-07): the gate applies at portfolio level, and 4h is
+dropped.** Phase 7 is 1d-only, ranking on **V1-SL** — V3-BE1R, the July go-live policy, is not
+engine-expressible because the engine has no breakeven logic.
+
+**Dropping 4h shrinks the capital-gating universe from 79 Tier A series to 33, all crypto.** Every
+equity (16), commodity (7) and index (4) listing is Tier C at 1d — 140–529 bars, median 3–5
+signals. Phase 7 therefore answers the question for crypto perpetuals only; the TradFi half is
+unmeasurable at 1d today and auto-promotes as bars accumulate. Detail in the handoff §4.
 
 Phase 6 also filed four engine defects, none of them Phase 6's to fix. The urgent one is **F12**:
 a reversal overwrites an open position with no exit emitted and no stop check. Fix it before
