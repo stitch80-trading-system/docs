@@ -4,6 +4,38 @@ Date: 2026-09-02
 Status: approved for execution
 Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.
 
+## Status — updated 2026-09-08 (rev 6 — Phase 4 landed)
+
+**Phase 4 is done.** The instrument registry exists, is seeded, and is consumed end to end:
+`docs` `663b4b4` · `devops` `6842add` · `backtest-analyzer` `d707aaf` ·
+`trading-data-processing-core` `ed5056f`. **Nothing is pushed.** Outcome and handoff:
+**`docs/plans/2026-09-08-phase4-outcome-handoff.md`**.
+
+Test suites went **249 → 510** across the three code repos. The registry holds **83 instruments,
+128 listings, 222 members**, of which **112 may gate capital**. `config.instruments` is live and
+compacted with 222 records.
+
+**Phase 7 and Phase 8 are both unblocked.**
+
+**The engine's behaviour is unchanged.** `EmaWaveGoldenFileTest` never went red across the whole
+phase and the golden CSVs are byte-identical to their pre-phase state. Everything ships off:
+`registry.enabled = false`, `enforce-membership = false`, `forward-signals = false`.
+
+**The plan's "done when" for this phase was already half-true when it was written.** The engine never
+had a symbol list — `application.conf` carries topic *patterns*, so the instrument set was emergent
+rather than declared. Phase 4's real contribution is making it declared, versioned and reproducible,
+not replacing a list that did not exist.
+
+**Two defects found here would not have been caught by testing**, and both are written up in the
+handoff §4: a screener that passed 4 of 761 candidates because one constant conflated two statistics'
+windows, and a registry override path that would have silently done nothing because the registry
+publishes snake_case while HOCON is kebab-case.
+
+**Amendment to Phase 4's task 4.4:** the screener's `--write` path refuses on every run today, by
+design — 19 HIP-3 sub-dex listings would go unevaluated because `fetch_hyperliquid()` does not
+enumerate sub-dexes, and the guard refuses rather than emitting a draft that lost them. Closing that
+is a prerequisite for ever writing a second universe version.
+
 ## Status — updated 2026-09-07 (rev 5 — Phase 6 landed)
 
 **Phase 6 is done and pushed** — `backtest-analyzer/develop` @ `3fc1ad5`, fifteen commits, test
