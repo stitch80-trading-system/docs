@@ -37,6 +37,8 @@ worth putting in it. Phase 7 produces that something.
 | D1 | `backtest_result` — the full swept matrix, per instrument | you, ad hoc; Phase 8 task 8.2 |
 | D2 | `instrument_best_config` — per-instrument winning config + holdout validation | the engine, via `universe_member.overrides`; Phase 8 task 8.1 |
 | D3 | Replay-cost measurement, and the sweep-width decision it gates | this design's own Stage A gate |
+| D3b | **The granularity ladder** — out-of-sample portfolio at six selection granularities | the answer to "how bespoke should configuration be" |
+| D3c | Verification replay result — engine output vs merged per-instrument portfolio | proof the registry publication chain works |
 | D4 | Selection rule + live-set recommendation (plan tasks 7.5–7.6) | go-live |
 | D5 | Verdict on the six unverified ADX overrides (Phase 4 decision 1) | `application.conf` / registry |
 | D6 | Regenerated `ema-wave-backtest-findings.md` (plan task 7.7) | docs |
@@ -100,7 +102,8 @@ proxy-sourced, and every proxy listing is 1d-only.
 | signal-type subset | non-empty subsets of 4 entry toggles | 15 | **engine replay** |
 | window | train, test, full | 3 | analyzer (split of one trade list) |
 
-**Engine datasets required: 6 × 15 = 90 replays.** Everything else rides inside them.
+**Engine datasets required: 6 × 15 = 90 replays**, plus **one verification replay** (Stage G2) for
+91 total. Everything else rides inside them.
 **Analyzer runs: 90 × 222 × 6 × 3 ≈ 360,000.** Table rows ≈ 2.5M including attribution. Postgres
 is untroubled by that; the engine time is the constraint, which is why Stage A exists.
 
@@ -225,31 +228,85 @@ silently reads the seed CSV and the numbers are indistinguishable from registry-
 
 ~360,000 runs into `backtest_result`.
 
-### Stage F — selection, on train only
+### Stage F — selection, on train only, at six granularities
 
-Per instrument, pick the configuration maximising the ranking metric **on the training window
-alone**. Rank on **V1-SL**: the engine has no breakeven logic, so V3-BE1R is not expressible
-(Phase 6 decision 3), and recommending a config the engine cannot run is worthless.
+Rank on **V1-SL**: the engine has no breakeven logic, so V3-BE1R is not expressible (Phase 6
+decision 3), and recommending a config the engine cannot run is worthless. The split is a
+**time-based holdout**, not random: ~70/30 by date across the common span.
 
-The split is a **time-based holdout**, not random: ~70/30 by date across the common span.
+The full matrix holds 6 × 3 × 6 × 15 = **1,620** cells per instrument; fixing the variant to V1-SL
+leaves **270** genuinely selectable configurations.
 
-**This is the step that requires discipline.** The full matrix holds 6 × 3 × 6 × 15 = **1,620**
-cells per instrument; fixing the variant to V1-SL leaves **270** genuinely selectable
-configurations. Per-instrument selection therefore means choosing among 270 candidates using a
-median of 57 signals — before the split, ~40 after. That is the exact method
-that produced the six ADX overrides now flagged unverified, whose `application.conf` comments claim
-"PF 1.02 → 2.01" on 1–3 signals. The holdout is what separates this from repeating that mistake, so
-it is not optional and the test window is not to be consulted during selection.
+**"Global config" is not one thing.** Selection can be done at any granularity, and which one is
+right is an empirical question rather than a matter of taste. So Stage F selects at **six levels**,
+each on the training window alone:
 
-### Stage G — out-of-sample portfolio
+| level | configs published | selected using |
+|---|---|---|
+| L0 — shipped baseline | 1 | nothing — it is what `application.conf` ships today |
+| L1 — global | 1 of 270 | every series |
+| L2 — per interval | 2 | series at that interval |
+| L3 — per family | 5 | crypto, equity, commodity, index, forex |
+| L4 — per cluster | 51 | series in that cluster (registry clusters) |
+| L5 — per instrument | 222 | that one series alone |
+
+L0 matters. Without it, "our best config beat our second-best config" can be mistaken for a result.
+The shipped config is the thing any change actually has to beat.
+
+**This is the step that requires discipline.** L5 means choosing among 270 candidates using a
+median of 57 signals — ~40 after the split. That is the exact method that produced the six ADX
+overrides now flagged unverified, whose `application.conf` comments claim "PF 1.02 → 2.01" on 1–3
+signals. The holdout is what separates this from repeating that mistake, so it is not optional and
+**the test window is not consulted during selection at any level**.
+
+### Stage G — out-of-sample portfolio, and the granularity ladder
 
 Report the portfolio on the **test** window using train-selected configs, gated on a
 **distribution** across N seeded admission orderings — Phase 6 §4c found an information-free
 tie-break moved headline return 7.5× (+130% to +981%) and only 2 of 40 orderings cleared PF 1.5.
 A single portfolio number is one draw from something very wide.
 
-Publish the **train-test gap** as a headline number. That gap is the overfitting measurement, and
-it is a real result whichever way it lands.
+Run it **once per granularity level**, all six on the same test window and the same seeds. The
+resulting curve is the deliverable:
+
+- Rising through L5 → configuration genuinely varies by instrument, and per-instrument overrides
+  earn their complexity.
+- Peaking at L2–L4 and falling at L5 → the finer levels are fitting noise, and the peak names the
+  right granularity.
+- Flat, or below L0 throughout → the sweep found nothing the shipped config does not already have.
+  **That is a real and useful outcome**, and far cheaper to discover here than after deployment.
+
+Publish the **train-test gap at every level**. That gap is the overfitting measurement, and its
+growth as granularity increases is the clearest available statement of how much the sweep is
+fitting noise.
+
+Per the 2026-09-08 decision, **L5 is what gets published to the registry** — every instrument gets
+its own config. The ladder does not override that choice; it records whether the choice is paying,
+so the question is settled by measurement rather than left open.
+
+**This needs one code change.** `portfolio.py:882` passes a single `VARIANTS[args.variant]` for the
+whole run and loads one signal set for every symbol. Heterogeneous configs require `run_portfolio`
+to accept a per-symbol config map, and the loader to pull each symbol's signals from *its own*
+dataset among the 90.
+
+### Stage G2 — the verification replay
+
+A heterogeneous portfolio is not an analyst's construct. `AppConfig.emaWaveConfigFor` resolves as
+`emaWaveOverrides["$symbol:$interval"] ?: emaWaveOverrides[interval] ?: emaWave`, so
+per-instrument configuration **is** the deployable system.
+
+That makes it verifiable. Load the L5 selections into `universe_member.overrides`, run **one more
+engine replay** — the 91st — and check its trade set matches the portfolio assembled by merging
+per-instrument picks from 90 separate datasets.
+
+- Match → the whole chain is validated end to end: sweep, selection, kebab-case publication,
+  registry resolution, engine.
+- Mismatch → something in the merge or the publication is wrong, found **before** anything is
+  switched on rather than after.
+
+This is also the cheapest available test of the Phase 4 kebab-case trap, which by construction
+fails silently: the engine logs its records loaded and its generation counter climbs while every
+override quietly no-ops.
 
 ### Stage H — publish to the registry
 
@@ -345,6 +402,7 @@ instrument_best_config (
   train_signals, train_profit_factor, train_return_pct,
   test_signals,  test_profit_factor,  test_return_pct,
   train_test_gap,
+  granularity_level,              -- L0..L5; L5 rows are what publish to the registry
   rank_within_instrument, candidates_considered,
   -- the gate
   overrides_verified,             -- true ONLY if it cleared the gate out-of-sample
@@ -354,6 +412,10 @@ instrument_best_config (
 
 `candidates_considered` is recorded deliberately: a reader must be able to see that a row is the
 best of ~270, which is what makes the holdout necessary rather than pedantic.
+
+`granularity_level` holds all six rungs of the Stage F ladder, so the same table answers both
+"what config does this instrument use" (L5) and "was choosing per-instrument the right call"
+(compare L0–L5 on the test window). Only L5 rows publish to `universe_member.overrides`.
 
 This is the table Phase 8 task 8.1 edits and Stage H publishes to
 `universe_member.overrides`.
@@ -390,16 +452,19 @@ does not need `--write`.
 3. Any single instrument can be inspected across all its swept combinations in one query.
 4. `instrument_best_config` holds a per-instrument winning configuration with **train and test
    figures and their gap**, and `overrides_verified` true only where it survived out-of-sample.
-5. The train-test gap is published as a headline number, whichever way it lands.
-6. The live set is recommended from `may_gate_capital` rows only, ranked on V1-SL, gated on a
+5. The train-test gap is published as a headline number **at every granularity level**, whichever
+   way it lands. A ladder that peaks below L5, or below L0, is a valid and reportable outcome.
+6. The **verification replay** (Stage G2) is run and its result stated: either the engine reproduces
+   the merged per-instrument portfolio, or it does not and the discrepancy is explained.
+7. The live set is recommended from `may_gate_capital` rows only, ranked on V1-SL, gated on a
    distribution across seeded admission orderings rather than a point estimate.
-7. The six ADX overrides are re-derived at 4h. Five are Tier A there and get a measured verdict.
+8. The six ADX overrides are re-derived at 4h. Five are Tier A there and get a measured verdict.
    `XYZ:BRENTOIL` is Tier C at both intervals (28 signals at 4h, 2 at 1d) and may legitimately end
    as "insufficient evidence" — but that must be **stated with its signal count**, not silently
    inherited.
-8. `ema-wave-backtest-findings.md` is regenerated from Tier A results only, every number tagged
-   with tier, interval, variant, stop strategy, filter, entry subset and window.
-9. `EmaWaveGoldenFileTest` is green and the golden CSVs are byte-identical.
+9. `ema-wave-backtest-findings.md` is regenerated from Tier A results only, every number tagged
+   with tier, interval, variant, stop strategy, filter, entry subset, window and granularity level.
+10. `EmaWaveGoldenFileTest` is green and the golden CSVs are byte-identical.
 
 ---
 
@@ -424,6 +489,14 @@ does not need `--write`.
 6. **Selection is validated out-of-sample**, and `overrides_verified` gates publication. The
    registry already carries that field for exactly this reason.
 7. **Replay cost is measured before the sweep width is committed** (Stage A).
+8. **Selection runs at six granularities, not one** (L0 shipped baseline → L5 per instrument).
+   "Global config" is not a single thing; which granularity is right is measurable, so it gets
+   measured rather than argued. L0 is included so a result cannot be "our best config beat our
+   second-best".
+9. **Every instrument gets its own config at L5**, published to the registry. The ladder records
+   whether that is paying rather than gating whether it happens.
+10. **A 91st verification replay** confirms the engine reproduces the merged per-instrument
+    portfolio — the cheapest test of the silently-failing kebab-case publication trap.
 
 ---
 
@@ -449,7 +522,11 @@ does not need `--write`.
   single holdout or walk-forward is unfixed. Walk-forward is more honest and more expensive.
 - **The ranking metric for Stage F selection.** PF is more stable than return (Phase 6 §4c: PF
   spread 1.16–1.57 against a 7.5× return spread), which argues for PF — but a minimum trade count
-  is needed alongside it or thin cells win by luck.
+  is needed alongside it or thin cells win by luck. The same metric must be used at all six
+  granularity levels or the ladder compares nothing.
+- **What to do if the ladder peaks below L5.** The decision is to publish L5 regardless; if the
+  measurement contradicts it, that is a decision to revisit with evidence in hand, not a licence
+  to silently publish a different level.
 - **Whether the ADX ladder's four thresholds are the right four.** Inherited from Phase 6's
   portfolio sweep; no per-instrument evidence exists yet.
 
@@ -465,3 +542,5 @@ does not need `--write`.
 | one results table | **two** — results, and per-instrument best config | per-instrument configuration moves out of `application.conf` into the registry |
 | no holdout | **time-based train/test split**, `overrides_verified` gates publication | per-instrument selection over ~270 configs on ~57 signals is how the six unverified ADX overrides were produced |
 | — | multi-config engine pass named as a conditional option | 90 sequential replays may not be viable; this is the escape hatch, gated on measurement |
+| selection at one granularity | **six-level granularity ladder**, L0 shipped baseline → L5 per instrument | "global config" is not one thing; the right granularity is an empirical question and the ladder answers it out-of-sample at no extra sweep cost |
+| portfolio assumed homogeneous | **per-symbol config map**, plus a 91st verification replay | `portfolio.py:882` passes one variant for every symbol; and since `emaWaveConfigFor` resolves per symbol:interval, the heterogeneous portfolio is the deployable system and can be checked against the engine directly |
