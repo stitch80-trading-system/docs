@@ -6,20 +6,27 @@ Predecessor handoffs: `docs/plans/2026-09-08-phase4-outcome-handoff.md`,
 `docs/plans/2026-09-07-phase6-outcome-handoff.md` — both still binding.
 Status: **design, awaiting review.** No implementation plan exists yet.
 
+Revision 2 (2026-09-08): signal type promoted from an attribution breakdown to a **selection
+dimension**, per-instrument configuration added as a second deliverable published to the registry,
+and a holdout split added. §12 records what changed and why.
+
 ---
 
 ## 1. Why this document exists
 
 The parent plan's Phase 7 names one deliverable: a report saying which instruments pass the
-PF ≥ 1.5 gate. This design adds a second, and makes it the first: **a per-instrument result table
-covering every combination that was swept**, queryable one instrument at a time.
+PF ≥ 1.5 gate. This design adds two more, and makes them the foundation:
 
-That is not a change of goal. Task 7.3 already runs ~3,384 analyzer configurations; the plan
-simply never said where their output lives. Today it would go to stdout and be lost, and task 7.5
-would re-derive from memory. Persisting it makes 7.5 a query instead of a re-run, and gives
-Phase 8 task 8.2 (`/backtests`) something to read with no re-plumbing.
+1. **A per-instrument result table** covering every swept combination, queryable one instrument at
+   a time.
+2. **A per-instrument best-configuration table**, published to `universe_member.overrides` so the
+   engine reads live configuration from the registry rather than from `application.conf`, and
+   Phase 8's admin UI can edit it.
 
-Four scope decisions were settled in session before this was written (§9).
+Deliverable 2 is not new architecture. It is what ADR 0002 built the registry *for*:
+`universe_member.overrides` is a jsonb column, `RegistryConfigResolver` already reads it with
+generation-based cache invalidation, and `registry.enabled` ships `false` waiting for something
+worth putting in it. Phase 7 produces that something.
 
 ---
 
@@ -27,13 +34,12 @@ Four scope decisions were settled in session before this was written (§9).
 
 | # | Deliverable | Consumer |
 |---|---|---|
-| D1 | `backtest_result` table + CSV export — the full swept matrix | you, ad hoc; Phase 8 |
-| D2 | Calibration finding — how far Python post-hoc filtering diverges from the engine | this design's own Stage C gate |
-| D3 | Selection rule + live-set recommendation (plan tasks 7.5–7.6) | Phase 8, go-live |
-| D4 | Verdict on the six unverified ADX overrides (Phase 4 decision 1) | `application.conf` |
-| D5 | Regenerated `ema-wave-backtest-findings.md` (plan task 7.7) | docs |
-
-D1 is the input to D3. Building it first is what makes D3 cheap.
+| D1 | `backtest_result` — the full swept matrix, per instrument | you, ad hoc; Phase 8 task 8.2 |
+| D2 | `instrument_best_config` — per-instrument winning config + holdout validation | the engine, via `universe_member.overrides`; Phase 8 task 8.1 |
+| D3 | Replay-cost measurement, and the sweep-width decision it gates | this design's own Stage A gate |
+| D4 | Selection rule + live-set recommendation (plan tasks 7.5–7.6) | go-live |
+| D5 | Verdict on the six unverified ADX overrides (Phase 4 decision 1) | `application.conf` / registry |
+| D6 | Regenerated `ema-wave-backtest-findings.md` (plan task 7.7) | docs |
 
 ---
 
@@ -60,10 +66,12 @@ The asymmetry is not a data gap to fix. The 34 proxy listings are Yahoo Finance,
 
 ### Evidence actually available
 
-| | Tier A series | signals | families |
-|---|---|---|---|
-| 1d | 33 | 1,798 | crypto only |
-| 4h | 79 | 13,955 | crypto 52, equity 16, commodity 7, index 4 |
+| | Tier A series | signals | median signals/series | families |
+|---|---|---|---|---|
+| 1d | 33 | 1,798 | 57 (range 30–81) | crypto only |
+| 4h | 79 | 13,955 | 118 (range 30–466) | crypto 52, equity 16, commodity 7, index 4 |
+
+Tier A @ 1d spans **2019-09-08 → 2026-09-06**, median 2,151 days per series.
 
 The 222 table rows break down as:
 
@@ -83,111 +91,200 @@ proxy-sourced, and every proxy listing is 1d-only.
 
 ## 4. The matrix
 
-| dimension | values | count |
-|---|---|---|
-| listing-interval | as above | 222 |
-| exit variant | V1-SL, V2-NoSL, V3-BE1R, V4-BE2R, V5-Multi, V6-MBE1R | 6 |
-| stop strategy | ATR_OFFSET, RECENT_SWING, RIBBON_OFFSET | 3 |
-| filter config | NONE, ADX@15, ADX@20, ADX@25, ADX@30, ATR | 6 |
-| signal type | aggregate (NULL) + per-type breakdown | ~5 |
+| dimension | values | count | swept by |
+|---|---|---|---|
+| listing-interval | as above | 222 | — |
+| exit variant | V1-SL … V6-MBE1R | 6 | analyzer |
+| stop strategy | ATR_OFFSET, RECENT_SWING, RIBBON_OFFSET | 3 | analyzer (post-processed) |
+| filter config | NONE, ADX@15/20/25/30, ATR | 6 | **engine replay** |
+| signal-type subset | non-empty subsets of 4 entry toggles | 15 | **engine replay** |
+| window | train, test, full | 3 | analyzer (split of one trade list) |
 
-**~24,000 aggregate rows; ~120,000 including the signal-type breakdown.** Trivial for Postgres.
-The real cost is the number of *engine datasets* required to feed it, which Stage C decides.
+**Engine datasets required: 6 × 15 = 90 replays.** Everything else rides inside them.
+**Analyzer runs: 90 × 222 × 6 × 3 ≈ 360,000.** Table rows ≈ 2.5M including attribution. Postgres
+is untroubled by that; the engine time is the constraint, which is why Stage A exists.
 
 ### Terminology, fixed
 
-The parent plan's 2026-09-05 amendment stands and is restated because it recurs:
+The parent plan's 2026-09-05 amendment stands and is restated because it keeps recurring:
 
-- **Stop strategy** — `ATR_OFFSET` / `RECENT_SWING` / `RIBBON_OFFSET`. Where the *initial* stop is
-  placed. Engine-owned under ADR 0001.
-- **Exit variant (V1–V6)** — what happens to the stop *after* entry (breakeven at 1R, at 2R,
-  multi-position). Analyzer-owned.
-- **There is no entry-strategy dimension.** EMA Wave has one entry rule. `signal_type`
-  (`EMA21_CONFLUENCE` and siblings) is a *breakdown* of which condition fired, not a variant.
+- **Stop strategy** — `ATR_OFFSET` / `RECENT_SWING` / `RIBBON_OFFSET`. Where the *initial* stop
+  goes. Engine-owned under ADR 0001, but all three prices are emitted on every signal bar, so the
+  analyzer can post-process them from a single dataset. **Free dimension.**
+- **Exit variant (V1–V6)** — what happens to the stop *after* entry. Analyzer-owned. **Free.**
+- **Signal-type subset** — which of the four `entry.*` triggers are enabled. **Costs a replay
+  each**, for the reason in §4.1.
+- **There is no entry-strategy dimension** in the sense of alternative entry *rules*. EMA Wave has
+  one rule with four toggleable triggers.
+
+### 4.1 Why signal type costs a replay — the priority chain
+
+`EmaWaveSignalDetector.kt:267-290` (BUY; SELL at 295-318 is symmetric):
+
+```kotlin
+if (config.entry.reversalCandle)     { … return "BULLISH_ENGULFING" / "BULLISH_HAMMER" / "INSIDE_BAR_BREAKOUT" }
+if (config.entry.ribbonMidpoint)     { … return "RIBBON_MIDPOINT" }
+if (config.entry.ema21Confluence)    { … return "EMA21_CONFLUENCE" }
+if (config.entry.volumeConfirmation) { … return "VOLUME_CONFIRMED" }
+```
+
+All four toggles are verified **live** — read and gating. This mattered to check: two other
+toggles in the same config file (`ema-crossover-exit`, `ribbon-close-exit`) are dead config.
+
+The toggles sit **inside** the chain, so the effect of disabling one is order-dependent:
+
+- Disable **`ema21-confluence`** (3rd) → those bars reach a disabled 4th branch and produce
+  nothing. Post-hoc row removal is equivalent, modulo cooldown.
+- Disable **`ribbon-midpoint`** or **`reversal-candle`** (earlier) → those bars **fall through and
+  can re-fire as a later type**. A bar that was `BULLISH_ENGULFING` becomes `EMA21_CONFLUENCE` and
+  still trades.
+
+**The dimension is therefore order-dependent and non-decomposable.** The 15 subsets cannot be
+derived from one run by filtering rows. Each needs its own engine dataset.
+
+### 4.2 The eight signal types, and the three that can be acted on
+
+| type | produced by toggle |
+|---|---|
+| `EMA21_CONFLUENCE` | `ema21-confluence` — ~83% of all signals today |
+| `RIBBON_MIDPOINT` | `ribbon-midpoint` |
+| `BULLISH_ENGULFING`, `BEARISH_ENGULFING`, `BULLISH_HAMMER`, `BEARISH_HAMMER`, `INSIDE_BAR_BREAKOUT` | `reversal-candle` — all five, all-or-nothing |
+| `VOLUME_CONFIRMED` | `volume-confirmation` — ships `false`, **has never appeared in any backtest** |
+
+**Analysis granularity is finer than action granularity.** Results can be attributed to all eight
+types, but the engine can only be configured at four toggles. A finding like "engulfing pays,
+hammer does not" is not actionable without new Kotlin, and must be reported as such rather than as
+a config recommendation.
+
+`volume-confirmation` is the last branch, so enabling it **adds** signals (bars matching no earlier
+trigger that pass a volume-spike check). It does not suppress the other types. Sweeping it is what
+takes the subset count from 7 to 15, and it is the only dimension in this design with **zero prior
+evidence in either direction**.
 
 ---
 
 ## 5. Pipeline
 
-### Stage A — datasets
+### Stage A — the cost gate (first, and blocking)
 
-Verify first, build second. `enriched_klines_backtest` holds 640,826 rows from Phase 5, produced
-by an engine that post-dates the commit adding `ew_sl_atr_price` / `ew_sl_swing_price` /
-`ew_sl_ribbon_price`. **If those columns are populated, plan task 7.1 is already done** and the
-baseline replay is free. Confirm before scheduling any engine time.
+Two things, in order:
+
+1. **Verify the existing dataset.** `enriched_klines_backtest` holds 640,826 rows from Phase 5,
+   produced by an engine that post-dates the commit adding `ew_sl_atr_price` / `ew_sl_swing_price`
+   / `ew_sl_ribbon_price`. If those are populated, plan task 7.1 is already done and this is the
+   `NONE × all-toggles-default` cell of the matrix — one of the 90, free.
+2. **Time one replay** end to end over the full backfill.
+
+That number decides the sweep width, and nothing downstream is committed until it exists:
+
+| replay wall-clock | 90 replays | action |
+|---|---|---|
+| ≤ 20 min | ≤ 30 h | run the full cross sequentially in the background |
+| 20–60 min | 30–90 h | build the multi-config pass (below), or reduce width |
+| > 60 min | > 90 h | **stop and re-scope** — full cross is not viable as designed |
+
+**The multi-config pass** is the escape hatch: drive N detector instances over a single pass of the
+data, each with its own `IndicatorState`, instead of replaying the backfill 90 times. If replay
+cost is dominated by Kafka I/O and deserialization — likely at this row count — it is plausibly a
+10–40× saving, and it makes every future sweep cheap. It is backtest-path-only Kotlin work and must
+leave the live path and `EmaWaveGoldenFileTest` untouched. **It is an option gated on Stage A's
+measurement, not a commitment.**
 
 ### Stage B — analyzer extensions
 
-Three changes in `backtest-analyzer/ema_wave`:
+Three changes in `backtest-analyzer/ema_wave`, all buildable while Stage A runs:
 
 - **B1 `--stop-column`.** `analyze.py:97` reads `sl_price` and nothing else; grep for
-  `sl_atr|sl_swing|sl_ribbon` across the whole repo returns zero hits. The engine emits all three;
-  no consumer exists. Add selection over the three columns.
-- **B2 filter module.** Drop signals by ADX threshold or `atr > SMA(atr, 20)`. The ADX port already
-  exists in `indicators.py`, validated exact against the engine's stored `adx` (zero difference,
-  721 bars). The new ATR port must be validated the same way against the stored `atr` column —
-  same ritual, same standard.
-- **B3 signal type as a grouping key.** Today it is a stdout histogram (`analyze.py:1292`). It
-  becomes a dimension in the report.
+  `sl_atr|sl_swing|sl_ribbon` across the repo returns zero hits. The engine emits all three; no
+  consumer exists.
+- **B2 window split.** Compute metrics over `train`, `test` and `full` from one trade list rather
+  than re-running. This is what keeps the holdout free.
+- **B3 signal-type attribution.** Today a stdout histogram (`analyze.py:1292`); becomes a reported
+  dimension. Secondary to the subset sweep, but it answers a different question — how a type
+  performs while *competing* with the others, rather than alone.
 
-### Stage C — the calibration gate
+### Stage C — filter-fidelity calibration
 
-**This is a hard checkpoint, not a task.**
+`EmaWaveSignalDetector.kt:189` returns null when the regime filter rejects a bar; lines 199–200 —
+which set `emaWaveLastBuyBar` and `emaWaveLastSignalBar` — are never reached. **A suppressed signal
+leaves the cooldown window open**, so a later signal can fire that the unfiltered run never
+produced.
 
-`EmaWaveSignalDetector.kt:189` returns null when the regime filter rejects a bar. Lines 199–200 —
-which set `emaWaveLastBuyBar` and `emaWaveLastSignalBar` — are never reached. **A suppressed
-signal therefore leaves the cooldown window open**, and a later signal can fire that the unfiltered
-run never produced.
+With the full cross this is no longer load-bearing for correctness — every filter config gets its
+own replay, so every number is engine-truth. It is still worth measuring once, because it tells
+future sessions whether a cheap post-hoc filter sweep is ever a legitimate shortcut. **Downgraded
+from a blocking gate to a reported finding.**
 
-Python post-hoc filtering cannot reproduce this. It starts from a signal set that already had
-cooldown applied at full strength and can only remove rows, never add the ones a suppression
-unlocks. Under ADR 0001 a post-hoc filter number is not what the engine would do.
+### Stage D — the replay sweep
 
-So: **one engine replay at `regime-filter.mode = ADX`, threshold 25** — the shipped default —
-compared against Python post-hoc ADX@25 on identical data.
+90 engine datasets. Every run records `run.registry` (`store`, `csv_path`, `universe_version_id`)
+per the Phase 4 handoff §7 — **checked every time**, because without `REGISTRY_DSN` exported a run
+silently reads the seed CSV and the numbers are indistinguishable from registry-backed ones.
 
-| outcome | action |
-|---|---|
-| divergence small | remaining five filter configs run in Python; all rows tagged `python-posthoc` |
-| divergence large | **stop.** Re-decide the filter dimension; do not silently downgrade |
+### Stage E — the analyzer sweep
 
-Either outcome is reportable. Phase 6 called this effect "a lower bound on signal count" without
-measuring it; this measures it.
+~360,000 runs into `backtest_result`.
 
-### Stage D — the sweep
+### Stage F — selection, on train only
 
-Run the matrix, writing to `backtest_result`. Measure runtime on one instrument and extrapolate
-before committing to all 222.
+Per instrument, pick the configuration maximising the ranking metric **on the training window
+alone**. Rank on **V1-SL**: the engine has no breakeven logic, so V3-BE1R is not expressible
+(Phase 6 decision 3), and recommending a config the engine cannot run is worthless.
 
-### Stage E — portfolio, gated on a distribution
+The split is a **time-based holdout**, not random: ~70/30 by date across the common span.
 
-Phase 6 §4c: an information-free tie-break moved headline return 7.5× (+130% to +981%), and only
-2 of 40 admission orderings cleared PF 1.5. **A single portfolio number is one draw from something
-very wide.** The gate is therefore a percentile across N seeded orderings — e.g. "the 25th
-percentile across 40 seeds must clear 1.5" — not a point estimate.
+**This is the step that requires discipline.** The full matrix holds 6 × 3 × 6 × 15 = **1,620**
+cells per instrument; fixing the variant to V1-SL leaves **270** genuinely selectable
+configurations. Per-instrument selection therefore means choosing among 270 candidates using a
+median of 57 signals — before the split, ~40 after. That is the exact method
+that produced the six ADX overrides now flagged unverified, whose `application.conf` comments claim
+"PF 1.02 → 2.01" on 1–3 signals. The holdout is what separates this from repeating that mistake, so
+it is not optional and the test window is not to be consulted during selection.
 
-Rank on **V1-SL**: it is the only engine-expressible variant (the engine has no breakeven logic,
-so V3-BE1R remains unimplementable — Phase 6 decision 3).
+### Stage G — out-of-sample portfolio
 
-### Stage F — the six ADX overrides
+Report the portfolio on the **test** window using train-selected configs, gated on a
+**distribution** across N seeded admission orderings — Phase 6 §4c found an information-free
+tie-break moved headline return 7.5× (+130% to +981%) and only 2 of 40 orderings cleared PF 1.5.
+A single portfolio number is one draw from something very wide.
 
-Phase 4 decision 1 assigns Phase 7 to re-derive or drop them. At 1d they carry **12 signals
-between all six** and cannot be re-derived at all:
+Publish the **train-test gap** as a headline number. That gap is the overfitting measurement, and
+it is a real result whichever way it lands.
 
-| symbol | 1d signals | 4h signals |
-|---|---|---|
-| XYZ:GOLD | 3 | 43 |
-| XYZ:SILVER | 3 | 40 |
-| XYZ:CL | 1 | 34 |
-| XYZ:BRENTOIL | 2 | 28 |
-| XYZ:COPPER | 1 | 46 |
-| XYZ:NVDA | 2 | 53 |
-| **total** | **12** | **244** |
+### Stage H — publish to the registry
 
-They are re-derived at **4h**, where all but BRENTOIL are Tier A. Report whether
-`application.conf`'s claims ("PF 1.02 → 2.01", "PF 1.68 → 2.43") survive contact with the
-post-Phase-6 cost model. Those numbers were computed on 1–3 signals each and predate both the
-Phase 3 True Range fix and the Phase 6 cost model.
+Write D2 to `instrument_best_config`, then to `universe_member.overrides` as kebab-case jsonb.
+`overrides_verified` is set **true only where the config cleared the gate out-of-sample**;
+everything else publishes with `false`, exactly as the six ADX overrides do today.
+
+Two traps from Phase 4, both already paid for once:
+- **The registry publishes snake_case; HOCON is kebab-case.** `withFallback` does not override
+  `regime-filter` with `regime_filter` — it adds an unused key, and every override no-ops while the
+  engine logs success. `kebabizeKeys()` exists for this; use it.
+- **Typo'd jsonb override keys still merge silently.** `OverrideKeyValidator` covers HOCON keys
+  only. Validate what is written.
+
+`registry.enabled`, `enforce-membership` and `forward-signals` all stay `false`. Phase 7 produces
+configuration; it does not switch anything on.
+
+### Stage I — the six ADX overrides
+
+Phase 4 decision 1 assigns Phase 7 to re-derive or drop them. At 1d they carry **12 signals between
+all six**:
+
+| symbol | 1d signals | 4h signals | 4h tier |
+|---|---|---|---|
+| XYZ:GOLD | 3 | 43 | A |
+| XYZ:SILVER | 3 | 40 | A |
+| XYZ:CL | 1 | 34 | A |
+| XYZ:BRENTOIL | 2 | 28 | **C** |
+| XYZ:COPPER | 1 | 46 | A |
+| XYZ:NVDA | 2 | 53 | A |
+| **total** | **12** | **244** | |
+
+Re-derived at **4h**, where five of six are Tier A. Report whether the `application.conf` claims
+survive the post-Phase-6 cost model — those figures predate both the Phase 3 True Range fix and any
+cost model at all.
 
 The five dead override keys (`XYZ:NATGAS/EUR/GBP/JPY/DXY:1d`) are confirmed absent from the
 coverage report at **both** intervals — independent corroboration of Phase 4 decision 2. They stay
@@ -195,16 +292,21 @@ in `application.conf`; removing them was never authorised.
 
 ---
 
-## 6. The table
+## 6. The two tables
 
-New migration `devops/docker/init-scripts/007-backtest-results.sql` — additive and idempotent,
-applied by hand like 006. `docker compose down -v` remains never the right command.
+New migration `devops/docker/init-scripts/007-backtest-results.sql` — additive and idempotent like
+006, applied by hand. `docker compose down -v` destroys the 640,826-row backfill and is never the
+right command here.
+
+### D1 — `backtest_result`
 
 ```
 backtest_result (
   run_id, symbol, interval,
   -- dimensions
   variant, stop_strategy, filter_mode, filter_threshold,
+  entry_toggles,                  -- the subset, e.g. {reversal,ribbon,ema21}
+  window,                         -- train | test | full
   signal_type,                    -- NULL = all types aggregated
   -- provenance
   tier, data_source, may_gate_capital, filter_fidelity, costs_modelled,
@@ -213,30 +315,48 @@ backtest_result (
 )
 ```
 
-The result columns are **`compute_stats()`'s existing output, verbatim** — not a hand-picked subset.
+Primary key: `(run_id, symbol, interval, variant, stop_strategy, filter_mode, filter_threshold,
+entry_toggles, window, signal_type)`.
+
+The result columns are **`compute_stats()`'s existing output, verbatim** —
 `report_json.build_variant_entry:227` embeds that dict unchanged as `metrics`, and the table should
-do the same, so the schema cannot drift from what the analyzer computes. `signals` is added
-alongside it: `compute_stats` counts *trades*, and a filter's effect shows up in the signal count
-first. `costs_modelled` already rides along inside that dict and is promoted to a column because it
-gates whether a row's net figures mean anything.
+too, so the schema cannot drift from what the analyzer computes. `signals` is added alongside it:
+`compute_stats` counts *trades*, and a filter's or toggle's effect shows in the signal count first.
 
-Primary key: `(run_id, symbol, interval, variant, stop_strategy, filter_mode, filter_threshold, signal_type)`.
+Provenance columns carry decisions rather than describing them:
 
-Three provenance columns carry decisions rather than describing them:
+- **`may_gate_capital = false` on every 4h row and every Tier B row**, enforced in data. The
+  Phase 6 decision to drop 4h survives as a constraint, not a convention, so 4h evidence cannot
+  leak into a live-set recommendation through a forgotten `WHERE`.
+- **`filter_fidelity`** ∈ `engine` | `python-posthoc`. Under the full cross every row is `engine`;
+  the column exists so that if a later session takes the cheap path, its rows are distinguishable.
+- **`signal_type IS NULL`** yields the aggregate; non-null yields attribution within that run.
+- **`window`** lets one query ask for in-sample, out-of-sample, or whole-history figures without
+  three tables.
 
-- **`may_gate_capital = false` on every 4h row**, enforced in data. The Phase 6 decision to drop 4h
-  survives as a constraint, not a convention, so 4h evidence cannot leak into a live-set
-  recommendation via a forgotten `WHERE`.
-- **`filter_fidelity` ∈ `engine` | `python-posthoc`** — Stage C's outcome, per row. A reader can
-  never mistake exploratory evidence for deployable measurement.
-- **`signal_type IS NULL`** yields the aggregate; non-null yields the breakdown. One table answers
-  both questions.
+### D2 — `instrument_best_config`
 
-Every run also records `run.registry` (`store`, `csv_path`, `universe_version_id`) per the Phase 4
-handoff §7. **Check it on every run** — without `REGISTRY_DSN` exported a sweep silently reads the
-seed CSV.
+```
+instrument_best_config (
+  run_id, symbol, interval,
+  -- the winning configuration
+  variant, stop_strategy, filter_mode, filter_threshold, entry_toggles,
+  -- the evidence for it
+  train_signals, train_profit_factor, train_return_pct,
+  test_signals,  test_profit_factor,  test_return_pct,
+  train_test_gap,
+  rank_within_instrument, candidates_considered,
+  -- the gate
+  overrides_verified,             -- true ONLY if it cleared the gate out-of-sample
+  published_at, universe_version_id
+)
+```
 
-CSV export mirrors the table for spreadsheet work.
+`candidates_considered` is recorded deliberately: a reader must be able to see that a row is the
+best of ~270, which is what makes the holdout necessary rather than pedantic.
+
+This is the table Phase 8 task 8.1 edits and Stage H publishes to
+`universe_member.overrides`.
 
 ---
 
@@ -248,9 +368,13 @@ strategies is safe — all three are post-processable from columns the engine al
 engine change. Sweeping trailing modes would require fixing F12 first, and any trailing-SL number
 produced before that fix is not measuring the system that would be deployed.
 
-**No engine behaviour changes.** The only engine interaction is config-level replays.
-`EmaWaveGoldenFileTest` must stay green throughout; if it goes red, that is a defect in this phase,
-not a stale golden file.
+**No live-path engine changes.** `EmaWaveGoldenFileTest` must stay green and the golden CSVs
+byte-identical throughout. If the multi-config pass is built, it is a backtest-only path and this
+constraint is how it is verified. If the golden file goes red, that is a defect in this phase, not
+a stale fixture.
+
+**Nothing gets switched on.** `registry.enabled`, `enforce-membership` and `forward-signals` all
+remain `false` at the end of Phase 7.
 
 **No relaxation of `screener.py --write`.** It refuses today because 19 `XYZ:*` HIP-3 sub-dex
 listings would go unevaluated. The fix is enumerating sub-dexes, not loosening the guard. Phase 7
@@ -260,37 +384,46 @@ does not need `--write`.
 
 ## 8. Acceptance
 
-Phase 7 is done when:
-
-1. `backtest_result` holds the full swept matrix, every row carrying tier, data source,
-   `may_gate_capital` and `filter_fidelity`.
-2. Any single instrument can be inspected across all its swept combinations in one query.
-3. The calibration divergence is measured and reported as a number, not an assumption.
-4. A live set is recommended, gated on a **distribution** across seeded admission orderings, ranked
-   on V1-SL, drawn only from rows where `may_gate_capital` is true.
-5. The six ADX overrides are re-derived at 4h. Five are Tier A there and must be kept or dropped
-   **with a measured figure**. `XYZ:BRENTOIL` is Tier C at both intervals (28 signals at 4h, 2 at
-   1d) and may legitimately end as "insufficient evidence" — but that verdict must be *stated as
-   such*, with its signal count, rather than silently inheriting the unverified override.
-6. `ema-wave-backtest-findings.md` is regenerated from Tier A results only, every number tagged
-   with tier, interval, variant, stop strategy and filter.
-7. `EmaWaveGoldenFileTest` is green and the golden CSVs are byte-identical.
+1. Replay wall-clock is **measured**, and the sweep width follows from it rather than from a guess.
+2. `backtest_result` holds the swept matrix, every row carrying tier, data source,
+   `may_gate_capital`, `filter_fidelity` and `window`.
+3. Any single instrument can be inspected across all its swept combinations in one query.
+4. `instrument_best_config` holds a per-instrument winning configuration with **train and test
+   figures and their gap**, and `overrides_verified` true only where it survived out-of-sample.
+5. The train-test gap is published as a headline number, whichever way it lands.
+6. The live set is recommended from `may_gate_capital` rows only, ranked on V1-SL, gated on a
+   distribution across seeded admission orderings rather than a point estimate.
+7. The six ADX overrides are re-derived at 4h. Five are Tier A there and get a measured verdict.
+   `XYZ:BRENTOIL` is Tier C at both intervals (28 signals at 4h, 2 at 1d) and may legitimately end
+   as "insufficient evidence" — but that must be **stated with its signal count**, not silently
+   inherited.
+8. `ema-wave-backtest-findings.md` is regenerated from Tier A results only, every number tagged
+   with tier, interval, variant, stop strategy, filter, entry subset and window.
+9. `EmaWaveGoldenFileTest` is green and the golden CSVs are byte-identical.
 
 ---
 
 ## 9. Decisions settled in session, 2026-09-08
 
-1. **Signal type is a breakdown dimension.** "Entry strategy" has no referent in EMA Wave; the
-   request resolved to splitting each row by which condition fired.
-2. **Both intervals, 4h tagged evidence-only.** 1d alone measures 33 instruments, all crypto, and
+1. **Signal type is a selection dimension, not only an attribution breakdown.** "Entry strategy"
+   resolved to the four `entry.*` toggles. Because they sit inside a priority chain (§4.1), the 15
+   subsets are not derivable from one run.
+2. **`volume-confirmation` is swept**, taking subsets from 7 to 15 and replays from 42 to 90. It
+   ships `false` and `VOLUME_CONFIRMED` has never appeared in any backtest, so this is the one
+   dimension with no prior evidence in either direction.
+3. **Both intervals, 4h tagged evidence-only.** 1d alone measures 33 instruments, all crypto, and
    makes the six ADX overrides unanswerable (12 signals). 4h carries 79 Tier A series and 13,955
    signals across all four families. 4h is swept for evidence and structurally barred from gating
    capital.
-3. **Filter dimension is ADX@15/20/25/30 + ATR + NONE.** ATR was verified live, not dead config:
-   `EmaWaveSignalDetector.kt:430-434` branches all three modes, and `isAtrAboveSma` computes exactly
+4. **Filter dimension is NONE + ADX@15/20/25/30 + ATR.** ATR was verified live, not dead config:
+   `EmaWaveSignalDetector.kt:430-434` branches all three modes and `isAtrAboveSma` computes exactly
    what `application.conf:165` claims. `atr` is already stored on both tables.
-4. **Calibrate before committing to fidelity** — Stage C, above.
-5. **Output is Postgres + CSV**, not files alone, so Phase 8 reads it directly.
+5. **Per-instrument configuration lives in the database, not config files** — published to
+   `universe_member.overrides`, editable in Phase 8's admin UI. This is ADR 0002's existing design,
+   not a new one.
+6. **Selection is validated out-of-sample**, and `overrides_verified` gates publication. The
+   registry already carries that field for exactly this reason.
+7. **Replay cost is measured before the sweep width is committed** (Stage A).
 
 ---
 
@@ -298,19 +431,37 @@ Phase 7 is done when:
 
 | risk | handling |
 |---|---|
-| Calibration shows large cooldown divergence | Hard stop at Stage C; re-decide rather than downgrade silently |
+| 90 replays turn out to cost a week | Stage A measures one first and the width follows; multi-config pass is the escape hatch |
+| Per-instrument selection fits noise — ~270 configs against a median 57 signals | Time-based holdout; `overrides_verified` false unless it survives; train-test gap published |
 | 95 of 128 1d rows are statistically empty | Tagged by tier; the selection rule reads `may_gate_capital` only |
-| 24k-run sweep runtime unknown | Measure one instrument, extrapolate, then commit |
 | A 4h row is later read as tradeable | Enforced false in the schema, not documented in prose |
-| A sweep silently reads the seed CSV | `run.registry` checked on every run (Phase 4 handoff §7) |
-| An agent reports a plausible but wrong finding | Verify every load-bearing claim in the main loop. This session already caught one — a scout reported the analyzer had no ADX logic; `indicators.py` contains a validated port |
+| A sweep silently reads the seed CSV | `run.registry` checked on every run |
+| Registry overrides silently no-op | snake_case vs kebab-case — `kebabizeKeys()`, and validate written keys |
+| A multi-config pass changes live behaviour | Backtest-only path; golden file green and byte-identical is the test |
+| An agent reports a plausible but wrong finding | Verify every load-bearing claim in the main loop. This session already caught two — a scout reported the analyzer had no ADX logic (`indicators.py` holds a validated port), and an earlier reading of the priority chain was corrected by checking the source |
 
 ---
 
 ## 11. Open questions
 
-- **Sweep runtime** is unmeasured. Stage D resolves it before the full run, not after.
-- **Number of admission-ordering seeds** for the Stage E distribution gate. Phase 6 used 40; the
-  percentile threshold is not yet fixed.
+- **Replay wall-clock** — Stage A, and the largest unknown in the plan.
+- **The train/test split point.** ~70/30 by date is the intent; the exact date and whether it is a
+  single holdout or walk-forward is unfixed. Walk-forward is more honest and more expensive.
+- **The ranking metric for Stage F selection.** PF is more stable than return (Phase 6 §4c: PF
+  spread 1.16–1.57 against a 7.5× return spread), which argues for PF — but a minimum trade count
+  is needed alongside it or thin cells win by luck.
 - **Whether the ADX ladder's four thresholds are the right four.** Inherited from Phase 6's
-  portfolio sweep; no per-instrument evidence exists yet to say.
+  portfolio sweep; no per-instrument evidence exists yet.
+
+---
+
+## 12. What changed in revision 2
+
+| was | now | why |
+|---|---|---|
+| signal type = attribution breakdown | signal type = **selection dimension**, 15 subsets | attribution answers "which types were profitable in the mixed run"; it cannot answer "should I turn this one off", because in single-position variants removing a type changes which trades open at all |
+| 6 engine datasets | **90** | the priority chain (§4.1) makes subsets non-decomposable |
+| calibration was a blocking gate | **replay cost** is the blocking gate; calibration is a reported finding | with a full cross every row is engine-truth, so post-hoc fidelity stops being load-bearing |
+| one results table | **two** — results, and per-instrument best config | per-instrument configuration moves out of `application.conf` into the registry |
+| no holdout | **time-based train/test split**, `overrides_verified` gates publication | per-instrument selection over ~270 configs on ~57 signals is how the six unverified ADX overrides were produced |
+| — | multi-config engine pass named as a conditional option | 90 sequential replays may not be viable; this is the escape hatch, gated on measurement |
