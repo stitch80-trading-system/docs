@@ -17,7 +17,8 @@ Previous handoff: `docs/plans/2026-09-07-phase6-outcome-handoff.md` — its §6 
 | 7 — full-universe backtest | **unblocked** |
 | 8 — admin + backtest UI | **unblocked** |
 
-**Nothing is pushed.** Four repos carry unpushed `develop`/`main` commits; see §2.
+**All four repos are pushed.** `docs` on `main`; `devops`, `backtest-analyzer` and
+`trading-data-processing-core` on `develop`. See §2 for the ranges.
 
 ## 2. What Phase 4 delivered
 
@@ -136,10 +137,10 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # default java is 25 and cras
 APP_REGISTRY_ENABLED=true ./build/install/trading-data-processing-core/bin/trading-data-processing-core
 ```
 
-**A stray engine instance (PID 62368) has been running since 2026-09-06 13:24**, holding the default
-state-dir lock. It is idle — `enriched_klines` has 0 rows because no realtime producers are running —
-but it forces any verification run to use an isolated app-id, state-dir and ports. Not started by the
-Phase 4 session; stop it if it is not wanted.
+**A stray engine instance (PID 62368) had been running since 2026-09-06 13:24**, holding the default
+state-dir lock and forcing every verification run onto an isolated app-id, state-dir and ports. It was
+**killed at the end of this session** (§10). If a future run hits `state directory is locked`, look for
+exactly this: a forgotten engine from an earlier session, not a problem with your own invocation.
 
 ## 7. Things that will otherwise cost you time
 
@@ -162,6 +163,23 @@ tests skipped and the CSV fallback was exercised instead.
 `run.registry` = `{"store": "csv"|"postgres", "csv_path": …, "universe_version_id": …}`. **Check it on
 every Phase 7 run.** Without the env var exported a sweep reads the seed CSV, and before this field
 existed those numbers would have been indistinguishable from registry-backed ones.
+
+**A `ps | grep` wait loop will hang forever, and it cost this phase three subagents.** The idiom
+
+```sh
+until ! ps aux | grep -q "[v]alidate_r2.py"; do sleep 5; done
+```
+
+**can never terminate.** The `[v]` bracket trick stops `grep` matching its own grep process; it does
+**not** stop it matching the **enclosing shell**, whose `eval '…'` command line contains the literal
+pattern. So `ps aux` always finds the loop itself. One was found still spinning **13.5 hours** after
+its target had exited — zero real matching processes, yet the test still returned MATCH.
+
+Two corollaries that made it invisible: the **harness marked the task finished while the OS process
+kept running** (the owning agent believed it had timed out at exit 144; the shell was alive with a live
+`sleep 5` child hours later), and **`ListAgents` lists subagents only** — background shell tasks do not
+appear there. To wait on a background process, poll a **PID** (`kill -0 "$pid"`) or a sentinel file,
+never a `ps | grep` of a pattern that appears in the waiting command's own argv.
 
 **Every pre-Phase-6 backtest figure remains superseded**, for the reasons in the Phase 6 handoff §3.
 
@@ -230,3 +248,40 @@ first — any trailing-SL number produced before those fixes is not measuring th
 deploy.
 
 Phase 8 is equally unblocked and is the cheaper of the two.
+
+---
+
+## 10. The state you will find, and how to resume
+
+**The session ended with everything stopped.** Nothing is running: no engine, no containers, no
+background jobs.
+
+- The stray Signal Engine (PID 62368, running since 2026-09-06) was **killed**. No engine JVM remains.
+- The Docker stack was stopped with `docker compose stop` — **not** `down`, and emphatically not
+  `down -v`. All four volumes survive: `data-stack_timescaledb-data` and `data-stack_kafka-{1,2,3}-data`.
+
+**Verified immediately before shutdown**, so this is what should come back:
+
+| | |
+|---|---|
+| registry | 83 instruments · 128 listings · 222 members · **112 gating** · 1 version |
+| `enriched_klines_backtest` | **640,826** rows |
+| `enriched_klines` | 0 rows (no realtime producers have ever run) |
+| `config.instruments` | offset **222** |
+
+### Resuming
+
+```bash
+cd devops/docker
+docker compose -f full-stack.yaml up -d kafka-1 kafka-2 kafka-3 schema-registry-local kafka-connect timescaledb
+```
+
+Grafana is deliberately excluded — it binds host `:3000` and collides with the frontend dev server.
+Then re-verify the four numbers above before trusting anything; if they differ, stop and find out why
+rather than re-seeding.
+
+Everything registry-related needs the DSN exported (see §6). The sinks restore themselves on startup
+and their upsert path is idempotent — Connect re-consuming `enriched.klines*` after a restart left the
+row count unchanged, which was checked.
+
+**`docker compose down -v` destroys the 640,826-row backfill.** It is never the right command here.
