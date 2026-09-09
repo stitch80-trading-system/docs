@@ -19,12 +19,12 @@ PF ≥ 1.5 gate. This design adds two more, and makes them the foundation:
 
 1. **A per-instrument result table** covering every swept combination, queryable one instrument at
    a time.
-2. **A per-instrument best-configuration table**, published to `universe_member.overrides` so the
+2. **A per-instrument best-configuration table**, published to `universe_member.strategy_overrides` so the
    engine reads live configuration from the registry rather than from `application.conf`, and
    Phase 8's admin UI can edit it.
 
 Deliverable 2 is not new architecture. It is what ADR 0002 built the registry *for*:
-`universe_member.overrides` is a jsonb column, `RegistryConfigResolver` already reads it with
+`universe_member.strategy_overrides` is a jsonb column, `RegistryConfigResolver` already reads it with
 generation-based cache invalidation, and `registry.enabled` ships `false` waiting for something
 worth putting in it. Phase 7 produces that something.
 
@@ -35,7 +35,7 @@ worth putting in it. Phase 7 produces that something.
 | # | Deliverable | Consumer |
 |---|---|---|
 | D1 | `backtest_result` — the full swept matrix, per instrument | you, ad hoc; Phase 8 task 8.2 |
-| D2 | `instrument_best_config` — per-instrument winning config + holdout validation | the engine, via `universe_member.overrides`; Phase 8 task 8.1 |
+| D2 | `instrument_best_config` — per-instrument winning config + holdout validation | the engine, via `universe_member.strategy_overrides`; Phase 8 task 8.1 |
 | D3 | Replay-cost measurement, and the sweep-width decision it gates | this design's own Stage A gate |
 | D3b | **The granularity ladder** — out-of-sample portfolio at six selection granularities | the answer to "how bespoke should configuration be" |
 | D3c | Verification replay result — engine output vs merged per-instrument portfolio | proof the registry publication chain works |
@@ -168,30 +168,75 @@ evidence in either direction**.
 
 ## 5. Pipeline
 
-### Stage A — the cost gate (first, and blocking)
+### Stage A — the cost gate — ✅ **DONE 2026-09-09**
 
-Two things, in order:
+**Result: one full replay takes 69 seconds. The full cross is viable; the multi-config pass is not
+needed.**
 
-1. **Verify the existing dataset.** `enriched_klines_backtest` holds 640,826 rows from Phase 5,
-   produced by an engine that post-dates the commit adding `ew_sl_atr_price` / `ew_sl_swing_price`
-   / `ew_sl_ribbon_price`. If those are populated, plan task 7.1 is already done and this is the
-   `NONE × all-toggles-default` cell of the matrix — one of the 90, free.
-2. **Time one replay** end to end over the full backfill.
+| | |
+|---|---|
+| input workload | 719,510 messages across 222 partitions |
+| replay wall-clock | **69 s** (lag hit zero between t=63 s and t=70 s) |
+| output | 642,217 enriched records |
+| 90 replays @ ~95 s incl. JVM start and a safe flush tail | **≈ 2.4 hours**, sequential |
 
-That number decides the sweep width, and nothing downstream is committed until it exists:
+Against the thresholds this stage was created to test — ≤20 min/replay meant "run the full cross"
+— 69 seconds is an order of magnitude inside the cheapest bracket.
 
-| replay wall-clock | 90 replays | action |
-|---|---|---|
-| ≤ 20 min | ≤ 30 h | run the full cross sequentially in the background |
-| 20–60 min | 30–90 h | build the multi-config pass (below), or reduce width |
-| > 60 min | > 90 h | **stop and re-scope** — full cross is not viable as designed |
+**Task 7.1 was already done.** `enriched_klines_backtest` holds 640,826 rows with **19,228 signal
+bars, and `ew_sl_price` / `ew_sl_atr_price` / `ew_sl_swing_price` / `ew_sl_ribbon_price` populated
+on every one of them — zero NULLs.** That cross-checks exactly against the Phase 5 coverage report
+(4,913 signals at 1d + 14,315 at 4h = 19,228). The existing dataset is the `NONE · {R,M,E}` cell,
+and all three stop strategies come free from it. 89 replays remain, not 90.
 
-**The multi-config pass** is the escape hatch: drive N detector instances over a single pass of the
-data, each with its own `IndicatorState`, instead of replaying the backfill 90 times. If replay
-cost is dominated by Kafka I/O and deserialization — likely at this row count — it is plausibly a
-10–40× saving, and it makes every future sweep cheap. It is backtest-path-only Kotlin work and must
-leave the live path and `EmaWaveGoldenFileTest` untouched. **It is an option gated on Stage A's
-measurement, not a commitment.**
+All four handoff numbers re-verified before anything was trusted: registry 83/128/222/**112** with
+one active version, `enriched_klines_backtest` 640,826, `enriched_klines` 0, `config.instruments`
+offset 222.
+
+#### How a replay is invoked
+
+Every relevant setting is env-overridable, so a replay needs no config edit and cannot collide with
+the live path:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)     # default java is 25 and crashes the daemon
+KAFKA_APP_ID=<fresh-per-replay>          \
+KAFKA_STATE_DIR=<fresh-per-replay>       \
+KAFKA_BACKTEST_OUTPUT_TOPIC=<throwaway>  \
+HEALTH_PORT=8181 METRICS_PORT=9191       \
+  ./build/install/trading-data-processing-core/bin/trading-data-processing-core
+```
+
+A fresh app-id makes the run start from earliest. **Both sink connectors bind exact topic names**
+(`enriched.klines` and `enriched.klines.backtest`), not regexes — verified — so a throwaway output
+topic is never consumed and the real table cannot be polluted. It was not: the table read 640,826
+before and after both timing runs.
+
+#### Two findings that will otherwise cost the sweep
+
+**Zero consumer lag is not a sufficient completion criterion.** Two runs over identical input
+produced **642,217** and **642,199** records. The short one was stopped 15 s after lag hit zero, with
+`kill -9` five seconds behind a SIGTERM; 18 records were still in the producer pipeline. Lag reaching
+zero means *input consumed*, not *output flushed*. The sweep's criterion must be **lag zero AND the
+output offset stable across N consecutive polls AND a graceful shutdown that is allowed to finish**.
+Silent loss of a handful of records on each of 89 replays is exactly the class of defect this
+project keeps meeting.
+
+**`kafka-consumer-groups --describe` puts LAG in column 6, not 5.** Column 5 is LOG-END-OFFSET. An
+awk summing `$5` reports the total log size as the lag — a number that never falls, looks
+catastrophic, and would have run the harness to its two-hour ceiling on a replay that had actually
+finished in 69 seconds.
+
+#### Disk
+
+67 GB free. 89 output topics at ~642 k records each would be tens of GB, so **export each replay's
+19,228 signal rows and delete its topic before starting the next**. Candles are identical across
+replays — the input never changes — so they are exported **once**, not 90 times. That bounds the
+sweep to ~1.7 M signal rows total.
+
+**The multi-config pass is dropped from the plan.** It was the escape hatch for a replay cost that
+did not materialise, and building backtest-only Kotlin to save two hours would be work for its own
+sake.
 
 ### Stage B — analyzer extensions
 
@@ -295,7 +340,7 @@ A heterogeneous portfolio is not an analyst's construct. `AppConfig.emaWaveConfi
 `emaWaveOverrides["$symbol:$interval"] ?: emaWaveOverrides[interval] ?: emaWave`, so
 per-instrument configuration **is** the deployable system.
 
-That makes it verifiable. Load the L5 selections into `universe_member.overrides`, run **one more
+That makes it verifiable. Load the L5 selections into `universe_member.strategy_overrides`, run **one more
 engine replay** — the 91st — and check its trade set matches the portfolio assembled by merging
 per-instrument picks from 90 separate datasets.
 
@@ -310,7 +355,7 @@ override quietly no-ops.
 
 ### Stage H — publish to the registry
 
-Write D2 to `instrument_best_config`, then to `universe_member.overrides` as kebab-case jsonb.
+Write D2 to `instrument_best_config`, then to `universe_member.strategy_overrides` as kebab-case jsonb.
 `overrides_verified` is set **true only where the config cleared the gate out-of-sample**;
 everything else publishes with `false`, exactly as the six ADX overrides do today.
 
@@ -382,9 +427,13 @@ too, so the schema cannot drift from what the analyzer computes. `signals` is ad
 
 Provenance columns carry decisions rather than describing them:
 
-- **`may_gate_capital = false` on every 4h row and every Tier B row**, enforced in data. The
-  Phase 6 decision to drop 4h survives as a constraint, not a convention, so 4h evidence cannot
-  leak into a live-set recommendation through a forgotten `WHERE`.
+- **`capital_eligible`** — a **distinct column, not the registry's field**. Verified 2026-09-09:
+  `active_universe.may_gate_capital` is derived as `um.tier = 'A' AND l.costs_modelled`, with **no
+  interval condition**, so it is `true` for 79 rows at 4h (33 at 1d, 112 total — matching the
+  Phase 4 handoff exactly). The registry therefore does **not** encode the Phase 6 decision to drop
+  4h, and mirroring its column would have silently admitted every 4h row. `capital_eligible` is
+  `may_gate_capital AND interval = '1d'`, giving 33 rows. Both columns are carried so the
+  divergence stays visible rather than being quietly reconciled.
 - **`filter_fidelity`** ∈ `engine` | `python-posthoc`. Under the full cross every row is `engine`;
   the column exists so that if a later session takes the cheap path, its rows are distinguishable.
 - **`signal_type IS NULL`** yields the aggregate; non-null yields attribution within that run.
@@ -415,10 +464,10 @@ best of ~270, which is what makes the holdout necessary rather than pedantic.
 
 `granularity_level` holds all six rungs of the Stage F ladder, so the same table answers both
 "what config does this instrument use" (L5) and "was choosing per-instrument the right call"
-(compare L0–L5 on the test window). Only L5 rows publish to `universe_member.overrides`.
+(compare L0–L5 on the test window). Only L5 rows publish to `universe_member.strategy_overrides`.
 
 This is the table Phase 8 task 8.1 edits and Stage H publishes to
-`universe_member.overrides`.
+`universe_member.strategy_overrides`.
 
 ---
 
@@ -446,7 +495,7 @@ does not need `--write`.
 
 ## 8. Acceptance
 
-1. Replay wall-clock is **measured**, and the sweep width follows from it rather than from a guess.
+1. ~~Replay wall-clock is **measured**~~ — **done 2026-09-09: 69 s/replay, full cross ≈2.4 h.**
 2. `backtest_result` holds the swept matrix, every row carrying tier, data source,
    `may_gate_capital`, `filter_fidelity` and `window`.
 3. Any single instrument can be inspected across all its swept combinations in one query.
@@ -484,7 +533,7 @@ does not need `--write`.
    `EmaWaveSignalDetector.kt:430-434` branches all three modes and `isAtrAboveSma` computes exactly
    what `application.conf:165` claims. `atr` is already stored on both tables.
 5. **Per-instrument configuration lives in the database, not config files** — published to
-   `universe_member.overrides`, editable in Phase 8's admin UI. This is ADR 0002's existing design,
+   `universe_member.strategy_overrides`, editable in Phase 8's admin UI. This is ADR 0002's existing design,
    not a new one.
 6. **Selection is validated out-of-sample**, and `overrides_verified` gates publication. The
    registry already carries that field for exactly this reason.
@@ -504,7 +553,8 @@ does not need `--write`.
 
 | risk | handling |
 |---|---|
-| 90 replays turn out to cost a week | Stage A measures one first and the width follows; multi-config pass is the escape hatch |
+| ~~90 replays turn out to cost a week~~ | **Retired 2026-09-09.** Measured at 69 s/replay — the full cross is ≈2.4 h |
+| A replay is stopped before its output flushes | Completion = lag zero **and** stable output offset **and** graceful shutdown; measured cost of getting this wrong is 18 lost records per replay |
 | Per-instrument selection fits noise — ~270 configs against a median 57 signals | Time-based holdout; `overrides_verified` false unless it survives; train-test gap published |
 | 95 of 128 1d rows are statistically empty | Tagged by tier; the selection rule reads `may_gate_capital` only |
 | A 4h row is later read as tradeable | Enforced false in the schema, not documented in prose |
@@ -517,7 +567,7 @@ does not need `--write`.
 
 ## 11. Open questions
 
-- **Replay wall-clock** — Stage A, and the largest unknown in the plan.
+- ~~Replay wall-clock~~ — **answered 2026-09-09: 69 s.** Full cross ≈2.4 h.
 - **The train/test split point.** ~70/30 by date is the intent; the exact date and whether it is a
   single holdout or walk-forward is unfixed. Walk-forward is more honest and more expensive.
 - **The ranking metric for Stage F selection.** PF is more stable than return (Phase 6 §4c: PF
