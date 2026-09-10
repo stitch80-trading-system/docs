@@ -45,7 +45,7 @@ random admission orderings:
 
 | Granularity | Configs | Test PF p25 | median | p75 | Clears 1.5 | Train→test gap | IQR |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **L0 — what ships today** | 0 | **1.066** | 1.084 | 1.147 | 5/40 | 0.300 | 0.081 |
+| **L0 — what ships today** | 1 | **1.066** | 1.084 | 1.147 | 5/40 | 0.300 | 0.081 |
 | L1 = L2 = L3 — one global override | 1 | 0.693 | 0.719 | 0.787 | 0/40 | 0.501 | 0.094 |
 | L4 — per cluster | 10 | 0.951 | 1.017 | 1.132 | 0/40 | 0.937 | 0.181 |
 | L5 — per instrument | 27 | 1.034 | 1.089 | 1.235 | 1/40 | 1.159 | 0.201 |
@@ -334,21 +334,26 @@ training profit factor and sells it back out of sample.**
 
 *Fixed: Tier A · 1d · `capital_eligible` · V1-SL · E,M,R · `signal_type` pooled · pooled PF.*
 
-| Stop strategy | Filter | PF full | PF train | PF test |
-|---|---|---:|---:|---:|
-| **ATR_OFFSET (ships)** | NONE | 1.617 | 1.763 | 1.305 |
-| RECENT_SWING | NONE | **1.795** | 1.872 | **1.635** |
-| RIBBON_OFFSET | NONE | 1.648 | 1.803 | 1.323 |
-| ATR_OFFSET | ATR | 2.179 | 2.458 | 1.604 |
-| RECENT_SWING | ATR | 2.134 | 2.426 | 1.591 |
-| RIBBON_OFFSET | ATR | 2.144 | 2.393 | 1.635 |
+| Stop strategy | Filter | PF full | PF train | PF test | PF test, ex-ZECUSDT |
+|---|---|---:|---:|---:|---:|
+| **ATR_OFFSET (ships)** | NONE | 1.617 | 1.763 | 1.305 | 1.067 |
+| RECENT_SWING | NONE | **1.795** | 1.872 | **1.635** | 1.093 |
+| RIBBON_OFFSET | NONE | 1.648 | 1.803 | 1.323 | 1.082 |
+| ATR_OFFSET | ATR | 2.179 | 2.458 | 1.604 | 1.089 |
+| RECENT_SWING | ATR | 2.134 | 2.426 | 1.591 | **0.875** |
+| RIBBON_OFFSET | ATR | 2.144 | 2.393 | 1.635 | 1.111 |
 
-`RECENT_SWING` is the best stop strategy on the shipped filter, on both windows, and it is what 21 of
-the 27 per-instrument winners in §11 independently selected. It costs nothing to test — the engine
-already emits all three stop prices on every signal bar, so a stop sweep is post-processing, not a
-replay. **It has not been run through the portfolio simulation or the seeded-ordering distribution,
-which is where the gate lives**, and the §6 concentration warning applies to these pooled figures
-too.
+`RECENT_SWING` is the best stop strategy on the shipped filter, on both windows, and it is what 22 of
+the 27 per-instrument winners in §11 independently selected. **Most of that edge over the shipped
+`ATR_OFFSET` is one instrument, though** — the last column above is the point of this table, the same
+way it is §6's (ZECUSDT again). Pooled, `RECENT_SWING`/NONE beats `ATR_OFFSET`/NONE by +0.330 PF out
+of sample (1.635 vs 1.305); ex-ZECUSDT that collapses to +0.026 (1.093 vs 1.067) — ZECUSDT alone is
+35.9% of `RECENT_SWING`'s pooled test gross profit against 22.0% of the shipped stop's. `RECENT_SWING`
+paired with the `ATR` filter is worse: ex-ZECUSDT it is a net loser out of sample (0.875) despite a
+pooled headline of 1.591. It costs nothing to test — the engine already emits all three stop prices on
+every signal bar, so a stop sweep is post-processing, not a replay — but **it has not been run through
+the portfolio simulation or the seeded-ordering distribution, which is where the gate lives**, and what
+survives ex-ZEC is a much weaker hypothesis than the pooled headline number suggests.
 
 ---
 
@@ -402,7 +407,7 @@ result is not a signal-quality problem that better trigger selection could fix.
 ## 11. Per-instrument best configurations, and why they do not hold
 
 `instrument_best_config` holds 41 rows for run 5: one each at L0–L3, ten at L4, 27 at L5. Selection
-ranks pooled after-cost PF on the **training window only**, under nine guards including a 20-trade
+ranks pooled after-cost PF on the **training window only**, under six guards including a 20-trade
 minimum per series, with a deterministic tie-break cascade — 29 of 41 published rows sat on exact
 numerical ties before that cascade existed.
 
@@ -441,8 +446,24 @@ numerical ties before that cascade existed.
 
 **11 of 27 carry `overrides_verified = true`.** Mean train PF across the 27 is **3.915**; mean test PF
 is **1.385** — selecting the argmax of ~270 candidates per instrument loses about 64% of its apparent
-edge out of sample and lands fractionally *below* the shipped configuration's 1.404 on the same
-statistic. At the portfolio level (§1) the two are a dead heat.
+edge out of sample. **That 1.385 is not the same statistic as L0's stored 1.404, and comparing them
+directly reverses the answer.** §2's own rule — pooling is a ratio of summed gross profit to summed
+gross loss, never a mean of ratios, because the two can rank configurations differently — is exactly
+what is at stake here, applied to this document's own headline numbers. `instrument_best_config`
+stores L0's 1.404 pooled across its 27 series (one ratio of sums); it stores L5's 1.385 as the mean of
+27 separate single-series ratios (L5 is one series per scope by construction, so each "pooled" figure
+is really just that one instrument's own PF). Read consistently, over the identical 27 symbols:
+
+| | L0 (shipped) | L5 (27 bespoke) |
+|---|---:|---:|
+| pooled test PF (ratio of sums) | **1.4044** | **0.9751** |
+| mean of per-series test PFs | 1.3697 | 1.3854 |
+
+On the pooled reading L5 is worse than L0 by 0.43 PF; on the mean-of-ratios reading L5 is fractionally
+*ahead*. Neither reading is the "right" one in isolation — pooling is the rule this repo uses for
+ranking (§2), and by that rule L5 loses. At the portfolio level (§1, which uses neither of these two
+per-instrument statistics and instead runs one shared account through `Caps(10, 2)`) the two are a
+dead heat.
 
 **Read DOGEUSDT and ZECUSDT as the shape of the whole table.** Training PF 12.863 inverts to 0.068;
 1.332 inverts to 0.000. The same DOGEUSDT row is what crowned the global L1 winner: its stored train

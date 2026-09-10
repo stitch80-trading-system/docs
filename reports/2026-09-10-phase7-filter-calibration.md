@@ -42,15 +42,16 @@ conservative row by row."
 
 ## 2. Method
 
-Two exports (Task 8), engine replays over the full 222-series universe. (Provenance note: neither
-the export directories nor their `.engine.log` files stamp a commit SHA. `trading-data-processing-core`'s
-`develop` HEAD is `ed5056f`, and both exports' file mtimes — 2026-09-09 and 2026-09-10 — postdate it;
-that is the best available evidence of what was built, not a verified pin.)
+Two exports (Task 8). **Only the engine-filtered one is an engine replay** over the full 222-series
+universe; the unfiltered base is not — see the table below. (Provenance note: the export directory
+that is a replay doesn't stamp a commit SHA in itself or its `.engine.log`. `trading-data-processing-core`'s
+`develop` HEAD is `ed5056f`, and that export's file mtime — 2026-09-09 — postdates it; that is the best
+available evidence of what was built, not a verified pin.)
 
 | Export | Path | Config |
 |---|---|---|
 | Engine-filtered | `/tmp/p7-exports/ADX-25p0__EMR/signals.csv` | engine replayed with `-Dapp.ema-wave.regime-filter.mode=ADX`, threshold 25.0 |
-| Unfiltered base | `/tmp/p7-exports/NONE-x__EMR/signals.csv` | engine replayed with `-Dapp.ema-wave.regime-filter.mode=NONE` |
+| Unfiltered base | `/tmp/p7-exports/NONE-x__EMR/signals.csv` | **not a replay** — `\COPY`'d out of `enriched_klines_backtest` (`replay_sweep.py`'s own module docstring: `--skip-baseline` drops this cell because it is "already materialised as the 640,826-row `enriched_klines_backtest` dataset"). Confirms directly: 89 `.engine.log` files exist for 90 swept config directories, and this is the one missing one. No number in this report changes — the stored baseline *is* the shipped `NONE` configuration — but a reader trying to reproduce this export by re-running the engine will not find a replay that ran |
 
 Both CSVs carry all 222 series with `symbol,interval` as the first two columns. Candles live one
 file per series at `/tmp/p7-exports/candles/<symbol>_<interval>.csv`, with `:` in `storage_symbol`

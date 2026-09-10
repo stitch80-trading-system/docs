@@ -143,27 +143,42 @@ mechanism (shared caps and competition for admission, not single-instrument conc
 verdict the per-instrument reading already reached: **do not ship L1.** Two independent
 methodologies, two different failure mechanisms, one conclusion.
 
-## 5. Comparing to the per-instrument-means reading
+## 5. Comparing to the pre-portfolio reading
 
-The task's own prior context (per-instrument means of ratios, not portfolio) reported: L0 1.404, L4
-1.387, L5 1.385, L1/L2/L3 at 0.289. **This task's portfolio numbers agree in shape — flat-to-declining,
-L1/L2/L3 clearly the worst — but disagree in magnitude and in which level leads:**
+The task's own prior context reported, from `instrument_best_config`: L0 1.404, L1/L2/L3 0.289 — both
+**pooled as a ratio of summed gross profit to summed gross loss** over that level's guard-surviving
+series (the same rule this report's own module docstring uses) — and L4 1.387, L5 1.385 — both **the
+mean of that level's own per-scope pooled ratios** (10 scopes for L4, 27 for L5), a different statistic
+despite sharing a column with L0/L1's figures in the same prior table. Calling all four "per-instrument
+means of ratios" is wrong for L0 and L1/L2/L3: neither is a mean of anything: both are a single pooled
+ratio, computed once over every guard-surviving series in the scope, never averaged. **This task's
+portfolio numbers agree in shape with either reading — flat-to-declining, L1/L2/L3 clearly the worst —
+but disagree in magnitude, and a same-statistic comparison of L0 against L5 reverses direction
+depending on which of the two is used:**
 
-- The naive reading puts L0 narrowly ahead of L4 and L5 (1.404 vs. 1.387/1.385 — a ~1% gap). The
-  portfolio reading puts **L5 in a statistical dead heat with L0** (1.089 vs. 1.084 median — a 0.5%
-  gap, well inside both levels' own seed-to-seed noise) and **demotes L4 below both** (1.017), not
-  narrowly behind them.
-- The naive L1 figure (0.289) is roughly 2.5× worse than the portfolio's L1 figure (0.719) — see §4
-  for why (dilution, not rescue) — but both numbers fail decisively; neither reading disagrees on the
-  verdict for L1.
+- The pre-portfolio figures put L0 narrowly ahead of L4 and L5 (1.404 vs. 1.387/1.385 — a ~1% gap) —
+  but L0's figure there is pooled and L4/L5's are means, so that comparison mixes two different
+  statistics rather than reading one consistently. Worked over the identical 27 L5 symbols
+  (`ema-wave-backtest-findings.md` §11): pooled test PF is **1.4044** for L0 against **0.9751** for L5
+  — L5 worse by 0.43 PF — while mean-of-ratios is **1.3697** for L0 against **1.3854** for L5 — L5
+  fractionally ahead. **Which level "leads" depends on which statistic is read — pooling and
+  mean-of-ratios can rank configurations differently (the outcome handoff's Decision 3) — landing on
+  this report's own headline comparison.** The portfolio reading puts **L5 in a statistical dead heat
+  with L0** (1.089 vs. 1.084 median — a 0.5% gap, well inside both levels' own seed-to-seed noise) and
+  **demotes L4 below both** (1.017), not narrowly behind them — a third reading, and the one this
+  report gates on.
+- The pre-portfolio L1 figure (0.289) is roughly 2.5× worse than the portfolio's L1 figure (0.719) —
+  see §4 for why (dilution, not rescue). This comparison does not have the mixing problem above (both
+  are single pooled/portfolio figures for the same level, not a pooled-vs-mean mismatch) — both numbers
+  fail decisively, and neither reading disagrees on the verdict for L1.
 
-The most likely explanation for L4's larger-than-naive shortfall is the same caps mechanism as §4:
-`crypto-complex` alone covers 20 of the 33 eligible series under one shared filter/toggle choice, and
-`max_positions_per_cluster=2` throttles a 20-member cluster far harder, proportionally, than it
+The most likely explanation for L4's larger-than-pre-portfolio shortfall is the same caps mechanism as
+§4: `crypto-complex` alone covers 20 of the 33 eligible series under one shared filter/toggle choice,
+and `max_positions_per_cluster=2` throttles a 20-member cluster far harder, proportionally, than it
 throttles nine single- or double-member "standalone" clusters or the fully-diversified pool L0/L5
-draw from. The naive per-instrument mean cannot see this at all — it gives every series its own
+draw from. The pre-portfolio per-scope mean cannot see this at all — it gives every series its own
 uncontested account — which is exactly the portfolio effect this task exists to surface. **Per the
-task's own instruction, nothing here was tuned toward or away from either reading; both are reported
+task's own instruction, nothing here was tuned toward or away from any reading; all three are reported
 as measured.**
 
 ## 6. The shape, plainly

@@ -58,7 +58,7 @@ tables) and `008-best-config-series-count.sql`, both applied to the live databas
 
 **New in `backtest-analyzer/ema_wave`:** `regime.py` (ADX/ATR post-hoc filter, calibration only),
 `windows.py` (train/test/full splitting and signal-type attribution), `sweep.py` (one export
-expanded across variants, stops and windows), `selection.py` (six-granularity selection with nine
+expanded across variants, stops and windows), `selection.py` (six-granularity selection with six
 guards and a deterministic tie-break cascade), plus `indicators.atr_series` and per-symbol
 configuration in `portfolio.py`.
 
@@ -105,7 +105,7 @@ alone. This reproduces Phase 6's 7.5× tie-break finding in a second setting and
 a distribution.
 
 **L1 — the single cheapest possible upgrade over shipping nothing — is the worst level in the
-ladder**, and worse than L0 by a wide margin on both the naive per-instrument reading (0.289) and the
+ladder**, and worse than L0 by a wide margin on both the pooled per-instrument reading (0.289) and the
 portfolio reading (0.719). Do not ship it.
 
 Two supporting results from the same run, in `docs/ema-wave-backtest-findings.md`:
@@ -225,11 +225,14 @@ instead of the brief and deviated.
   `registry.enabled` is `false` and the portfolio evidence does not support turning it on. Publishing
   them proved the chain; it is not an argument for using them.
 - **Whether `RECENT_SWING` deserves a proper test.** It beats the shipped `ATR_OFFSET` on the shipped
-  filter on both windows (pooled test PF 1.635 vs 1.305) and 21 of the 27 per-instrument winners
-  independently chose it. It costs nothing to sweep — the engine already emits all three stop prices
-  on every signal bar. **It has not been run through the portfolio simulation or the seeded-ordering
-  distribution, which is where the gate lives**, and the §4 concentration warning applies to its
-  pooled figures too. This is a hypothesis, not a finding.
+  filter on both windows (pooled test PF 1.635 vs 1.305) and 22 of the 27 per-instrument winners
+  independently chose it. **Most of the pooled edge is one instrument, though**: ex-ZECUSDT the pooled
+  test PF is 1.093 against `ATR_OFFSET`'s 1.067 — the headline +0.330 PF collapses to +0.026, the same
+  series and the same magnitude as the §4 ATR-filter artefact. It costs nothing to sweep — the engine
+  already emits all three stop prices on every signal bar. It has not been run through the portfolio
+  simulation or the seeded-ordering distribution, which is where the gate lives. This is a hypothesis,
+  not a finding, and a weaker one than the pooled number alone suggests — the reason to still run it is
+  the 22-of-27 independent per-instrument selections (§5, §11), not the pooled PF.
 - **The four engine defects from Phase 6 remain deferred**, and their deferral condition is now
   expired in one respect worth noting: the condition was that F12 and the gap fill are latent only
   while `trailing-sl.strategy = "NONE"`. Phase 7 swept *initial* stop strategies, which is
@@ -282,12 +285,28 @@ Adding `${?}` lines to `application.conf` would be an engine change and was reje
 running** — a known Phase 4 deferral this phase extended rather than fixed. Export the DSN before
 trusting a green run.
 
-**One test in `devops` fails on a full-suite run and passes in isolation:**
-`test_registry_publish.py::test_read_current_keys_is_called_when_topic_already_existed`. It is a
-Kafka-mock assertion in a file Phase 7 never touched, it passes 10/10 alone and 10/10 with its own
-file, and it was already failing this way at Task 1. **Pre-existing test-order dependence, not a
-regression** — but it means "332 passed" reads as "331 passed, 1 order-dependent failure" on a
-single full run.
+**One test in `devops` failed on a single full-suite run during the sweep:**
+`test_registry_publish.py::test_read_current_keys_is_called_when_topic_already_existed`.
+**It is not a mock or test-order problem.** The mock (`mock.Mock(wraps=registry_publish._read_current_keys)`)
+only spies on the call count; both calls in this test (`test_registry_publish.py:261-277`) are real
+`registry_publish.publish(..., write=True)` calls against the live broker at `localhost:9092`,
+creating a real topic. The spy misses its one required call only if the *second* `publish()` call
+takes the `just_created` branch — a broker/metadata race `_ensure_compacted_topic`'s own docstring
+(`registry_publish.py:286-292`) already documents: "a brand-new AdminClient/Consumer's cached metadata
+can lag a `create_topics()` that just succeeded." This is a **live-cluster integration race**, not
+test-order pollution — confirmed two ways. First, mechanically: both calls hit the same real topic on
+the same real broker, and the failure requires a specific metadata-lag branch, not fixture ordering.
+Second, empirically, during this fix wave's own verification (§10): six consecutive full-suite runs
+against the same broker returned 332/332 four times and a single intermittent failure twice — once
+this exact test, once a *different* test in the same file
+(`test_members_absent_from_the_new_version_are_tombstoned`, also a real-broker assertion). Two
+different tests in the same real-broker-integration file failing intermittently, never together, is
+further evidence against a fixture-ordering cause specific to one test, and is consistent with
+Phase 7's own Task 7 finding that rapid repeated create/delete cycles against the same topic strings
+(exactly what re-running this file's tests back to back does) leave brokers churning. **A future
+reader should not go hunting for test-order pollution in this file — there is none to find.** If a fix
+is worth writing, it is a retry or a longer settle wait around the
+test's second `publish()` call, not a change to fixture ordering.
 
 ---
 
@@ -374,17 +393,16 @@ None is must-fix. Compiled from the ledger, highest value first.
 | Finding | Where |
 |---|---|
 | `conftest.py` skips the whole module when `REGISTRY_ADMIN_DSN` is unset — a suite that reports green without running | `devops/scripts/tests/conftest.py` (Phase 4 deferral, extended not fixed) |
-| `test_registry_publish.py::test_read_current_keys_is_called_when_topic_already_existed` fails in full-suite order, passes alone | `devops/scripts/tests/` |
+| `test_registry_publish.py::test_read_current_keys_is_called_when_topic_already_existed` can hit a live-cluster metadata race under broker load (§6) — not test-order dependence, no fix attempted | `devops/scripts/tests/` |
 | `main()` has no per-key retry: one transient broker disconnect aborts a 5-hour sweep (mitigated only by resume) | `devops/scripts/replay_sweep.py` |
 | `retry_once` retries with no backoff, so it may not outwait a `GroupNotEmptyException` session timeout | `devops/scripts/replay_sweep.py` |
 | `SINK_ROW_FLOOR_FRACTION = 0.80` and `MIN_EXPORT_SERIES_FRACTION = 0.45` are judgement calls; the reviewer suggested 0.85 for the former | `devops/scripts/replay_sweep.py` |
 | `cleanup_topics`' aggregate raise loses original tracebacks (messages kept) | `devops/scripts/replay_sweep.py` |
 | `--exports-dir` makes `EXPORTS_DIR` a mutable global while three module caches are keyed without it — unreachable today, a trap if `main()` is ever made re-entrant | `devops/scripts/granularity_ladder.py` |
-| L0's `candidates_considered` reads 3621, but L0 is a constant selected from nothing | `instrument_best_config`, `run_selection.py` |
+| L0's `candidates_considered` still reads 3621 live (the column is `NOT NULL`, established in migration 007 — nulling it needs a schema change, not the single `UPDATE` this fix wave was authorised for). Documented instead with an inline comment on the column's own definition explaining L0 was never selected from those candidates | `instrument_best_config` (`devops/docker/init-scripts/007-backtest-results.sql`) |
 | Tie-break cascade stages 1 (series_count) and 3 (lexicographic) are proven by unit test but were never exercised by real data — every real tie resolved at stage 2 | `ema_wave/selection.py` |
 | `avg_pnl_pct` is not rebased by `_rebase_equity`; the docstring's grouping of `avg_*` as pure per-trade sums is imprecise for that one field | `ema_wave/windows.py` |
 | `test_per_symbol_variant_is_applied` is tautological — its fixture cannot distinguish stop from no-stop; real coverage exists in the rewritten fallback test | `tests/test_portfolio_heterogeneous.py` |
-| `test_defaults_to_sl_price` cannot distinguish "reads `sl_price`" from "reads `sl_atr_price`" — both are 95.0 in the fixture | `tests/test_stop_column.py` |
 | Dead `.rollback()` calls against an autocommit fixture; harmless now, a footgun for the next test added to the file | `devops/scripts/tests/test_migration_007.py` |
 | 16 flake8 E127 warnings reintroduced in test code by a fix pass | `devops/scripts/tests/` |
 | `test_signal_type_attribution.py` was never merged into `test_windows.py` after the function moved there | `backtest-analyzer/tests/` |
@@ -401,19 +419,32 @@ phase that makes this one legible: `backtest_result` is 1.86 M rows that current
 only through hand-written SQL, and `instrument_best_config` is a 41-row table nobody can inspect
 without a psql session. Phase 8 task 8.2 was designed against exactly this data.
 
-**Before any further backtest work**, three things:
+**Before any further backtest work**, four things:
 
-1. **Do not re-run the sweep hoping for a different answer.** The apparatus is sound and the
+1. **Add the concentration guard before trusting any future pooled figure — this is the top
+   recommendation.** `selection.py`'s `_pool` has no way to see that a pooled profit factor is mostly
+   one series; see its own docstring for exactly where a `max_series_gross_profit_share` guard would
+   go, sitting beside `min_trades`. It would have caught the four measured instances in this phase
+   alone: L1's train PF (§4), the ATR regime filter (§4), and two of the three stop strategies compared
+   in §5 below and `ema-wave-backtest-findings.md` §8. Do not implement it as part of a fix wave —
+   adding it changes selection and requires re-running selection, the ladder, and every published
+   figure. Do add it before the next phase that publishes a pooled number.
+2. **Do not re-run the sweep hoping for a different answer.** The apparatus is sound and the
    measurement was made properly. If the strategy is to clear the gate, something about the strategy
    or the universe has to change — not the search over its configuration space. The ladder's own
    shape says the search space has been exhausted: finer configuration monotonically increases the
    train→test gap.
-2. **If you want one more experiment, make it `RECENT_SWING` at the portfolio level** (see §5). It is
-   a single-axis change to the shipped configuration, it is post-processable with no engine replay,
-   and it is the one thing in the sweep that improves the shipped configuration on both windows
-   without being an artefact of one instrument — though that has not been checked at the portfolio
-   level, and §4 is the reason to check it before believing it.
-3. **If you sweep trailing SL, fix F12 and the gap fill first.** Carried from Phase 6, still binding.
+3. **If you want one more experiment, make it `RECENT_SWING` at the portfolio level** (see §5). It is
+   a single-axis change to the shipped configuration and it is post-processable with no engine replay.
+   **An earlier draft of this recommendation claimed it improves the shipped configuration on both
+   windows "without being an artefact of one instrument" — that claim was wrong, and item 1 above is
+   why.** Ex-ZECUSDT, its pooled test-PF edge over the shipped `ATR_OFFSET` (1.635 vs 1.305, +0.330)
+   collapses to 1.093 vs 1.067, +0.026 — the same artefact, the same series, §4 dissects for the ATR
+   filter. The honest reason it may still be worth testing is that 22 of 27 per-instrument L5 winners
+   independently chose it (§5, §11) — evidence from 27 separate selections, not from one pooled figure,
+   and it is not defeated by the concentration check the pooled number is. Run it through the portfolio
+   simulation, with a concentration check applied first, before believing either number.
+4. **If you sweep trailing SL, fix F12 and the gap fill first.** Carried from Phase 6, still binding.
 
 The four Phase 6 engine defects are now unblocked in the sense that Phase 7 no longer needs the
 engine frozen. Whether they are worth the Kotlin work is a separate question: V3-BE1R has the best
@@ -460,7 +491,7 @@ double-count.
 | Suite | Result |
 |---|---|
 | `backtest-analyzer` (`REGISTRY_DSN` set) | **351 passed** |
-| `devops/scripts` (`REGISTRY_ADMIN_DSN` set) | **331 passed, 1 failed** — the pre-existing order-dependent flake in §6; passes 10/10 in isolation |
+| `devops/scripts` (`REGISTRY_ADMIN_DSN` set) | **332 passed** on the run backing this row — see §6: a live-cluster integration race in `test_registry_publish.py` intermittently fails one real-broker test (not always the same one) under repeated runs; it is not test-order pollution, and a single run's failure is not evidence the suite is usually red |
 | `trading-data-processing-core` (`./gradlew test`, JDK 21) | **139 tests, 0 failures, 1 skipped** |
 
 ### Repositories
