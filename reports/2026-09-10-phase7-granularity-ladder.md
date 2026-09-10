@@ -82,8 +82,8 @@ L0 had it been taken as the number).
 | L1 | 33/33 | — | — |
 | L2 | 33/33 | — | — |
 | L3 | 33/33 | — | — |
-| L4 | 30/33 | JUPUSDT, PYTHUSDT, WLDUSDT | L1 (each is the lone member of a standalone cluster with no published L4 row) |
-| L5 | 27/33 | JUPUSDT, PYTHUSDT, WLDUSDT | L1 (no L4 row either — see above) |
+| L4 | 30/33 | JUPUSDT, PYTHUSDT, WLDUSDT | L3, scope `crypto` (each is the lone member of a standalone cluster with no published L4 row, but `family='crypto'` does have a published L3 row) |
+| L5 | 27/33 | JUPUSDT, PYTHUSDT, WLDUSDT | L3, scope `crypto` (no L4 row either — see above) |
 | | | SUIUSDT, TAOUSDT, TIAUSDT | L4 `crypto-complex` (individually too thin for their own L5 row, but their cluster has a published L4 row) |
 
 `train_series_count` in §1 is a **selection-time evidence count** — how many series individually
@@ -95,6 +95,30 @@ combination that won during selection. The other 9 published L4 scopes are singl
 "standalone" clusters (`standalone:AAVE`, `standalone:ARB` — which holds both the Binance `ARBUSDT`
 and the Hyperliquid `ARB` listings of the same underlying — `standalone:ATOM`, `standalone:INJ`,
 `standalone:LDO`, `standalone:NEAR`, `standalone:PENDLE`, `standalone:UNI`, `standalone:ZEC`).
+
+**A methodological choice, not the engine's own chain.** The `L5 → L4 → L3 → L2 → L1` cascade above
+is this script's own generalisation, built for this task's six-level research design — it is not what
+the production engine actually does. `AppConfig.emaWaveConfigFor` resolves
+`overrides["SYMBOL:interval"] ?: overrides[interval] ?: global`: three rungs (symbol-specific,
+interval-specific, global), with no concept of a family or cluster override at all. Mapped onto this
+task's levels, the engine-literal equivalent of "give every symbol the richest override available" is
+`L5 → L2 → L1`, skipping L4 and L3 entirely — they aren't things the engine's own config format can
+express. This matters for exactly the three symbols with no bespoke L5 row that DO have a published L4
+row: SUIUSDT, TAOUSDT, TIAUSDT (above). Under the six-rung cascade they draw `crypto-complex`'s L4
+config when "L5" is tested; under the engine-literal three-rung chain they would draw L2's config
+instead — byte-identical to L1 (§1) — a materially different config for these three symbols
+specifically. (JUPUSDT/PYTHUSDT/WLDUSDT are unaffected either way: they resolve at L3, whose content
+is already byte-identical to L1/L2, so which of the two chains is used makes no difference for them.)
+
+This was measured rather than just asserted not to matter: re-running L5 with SUIUSDT/TAOUSDT/TIAUSDT
+forced onto the engine-literal L2 config instead of `crypto-complex`'s L4 config gives test PF **p25 =
+1.0224, median = 1.1054** — versus the shipped six-rung L5's **1.0340 / 1.0886** (§1). Both are inside
+seed-to-seed noise of each other, and both land in the same place relative to the gate: **1/40 seeds
+clear 1.5 either way.** The six-rung generalisation is a reasonable research choice — it asks a
+broader question than the engine can currently answer (would clustering symbols by shared
+characteristics help, even where the engine has no such override today) — but it is a choice, not a
+restatement of engine behaviour, and this report's conclusion (nothing clears the gate; L5 does not
+meaningfully beat L0) is unchanged under the stricter, engine-literal alternative.
 
 ## 4. L1's train PF is a concentration artefact — read it with this attached
 
@@ -189,12 +213,22 @@ as the stop price (`ATR_OFFSET→sl_atr_price`, `RECENT_SWING→sl_swing_price`,
 `dataguards.longest_segment`, reused unchanged) and cached across levels, since guarding does not
 depend on which configuration is under test.
 
-**The verification.** `verify_provenance` re-derives, independently, the expected
-`(resolved_level, resolved_scope_key, config_key, stop_column)` for every symbol at every level
-straight from `instrument_best_config`, and asserts it against what was actually used to build that
-symbol's `SeriesInput` — before any `run_portfolio` call for that level executes. It ran, and passed
-silently, for all six levels of the real run. See §8 for the additional hand cross-checks performed
-outside the script entirely.
+**The verification.** `verify_provenance` does two things for every symbol at every level, before any
+`run_portfolio` call for that level executes. First, bookkeeping: it re-derives, independently, the
+expected `(resolved_level, resolved_scope_key, config_key, stop_column)` straight from
+`instrument_best_config` and checks the recorded provenance against it. Second — the part that
+actually inspects the load, not just the paperwork around it — it fingerprints each symbol's *actual*
+`SeriesInput.signals` (a hash over its `(time, sl_price)` pairs) and compares that against a **second,
+independent parse** of the export file and stop column the resolved config implies, reading straight
+off disk again rather than reusing `get_signals`/its cache (the same function and cache that built the
+`SeriesInput` in the first place). Only the second half is capable of catching a `get_signals` bug that
+returns the wrong rows while leaving the recorded `config_key`/`stop_column` untouched — an earlier
+version of this check did the bookkeeping half only, which cannot: re-deriving `config_key`/
+`stop_column` from the same inputs the record was built from and comparing them to that record is
+asserting X == X, not an independent check on what was loaded. It ran, and passed, for all six levels
+of the real run — see §8 for a sabotage probe that reproduces the exact "every series loaded from one
+export" hazard this check exists for and confirms it is now caught, plus the additional hand
+cross-checks performed outside the script entirely.
 
 **Simulation.** `run_portfolio(series_inputs, VARIANTS['V1-SL'], caps=Caps(), admission_order=...,
 admission_seed=..., variant_by_symbol=...)` — `Caps()` defaults
@@ -210,40 +244,71 @@ read live from the database rather than hardcoded, and confirmed to match the va
 
 **Script and tests.** `devops/scripts/granularity_ladder.py` is kept (not throwaway) — it is the
 reproducible source of every number in this report. Its pure logic (the fallback cascade,
-`config_key`/stop-column derivation, the percentile function, and `verify_provenance` itself,
-including a fixture that deliberately swaps two symbols' config keys and asserts the check catches
-it) is covered by `devops/scripts/tests/test_granularity_ladder.py`, 23 tests, no database or
-filesystem access. Reproduce with:
+`config_key`/stop-column derivation, the percentile function, the signal fingerprint, the
+percentile-population split `summarize_level` performs, and `verify_provenance` itself, including two
+tests that monkeypatch `get_signals` to return one export's rows for a symbol it does not belong to —
+the reachable shape of "every series loaded from one export", not a hand-edited provenance dict — and
+assert the check catches it) is covered by `devops/scripts/tests/test_granularity_ladder.py`, 31
+tests, no database or filesystem access. `EXPORTS_DIR` defaults to `/tmp/p7-exports` but is
+overridable with `--exports-dir`. Reproduce with:
 
 ```bash
 cd /Users/stitch80/TradingSystem
 export REGISTRY_DSN="postgresql://trading:$(grep -E '^TIMESCALEDB_PASSWORD=' devops/docker/.env | cut -d= -f2-)@localhost:5432/trading_data"
 export REGISTRY_ADMIN_DSN="$REGISTRY_DSN"
-python3 devops/scripts/granularity_ladder.py --levels L0 L1 L2 L3 L4 L5 --seeds 40 --out /tmp/full_ladder.json
+python3 devops/scripts/granularity_ladder.py --levels L0 L1 L2 L3 L4 L5 --seeds 40 \
+  --out docs/.superpowers/sdd/2026-09-09-phase7-implementation-plan/task-13-full-ladder.json
 ```
 
 Full run: ~16 seconds, 264 `run_portfolio` calls (6 levels × 44 orderings). The full per-(level,
 ordering) trade counts, PFs, rejection counts and the complete 33×6 provenance table (which export
-and stop column every symbol drew from at every level) are in the `--out` JSON; a copy of this run's
-output and the raw `instrument_best_config`/registry dumps used for the hand cross-checks below are
-in the working notes at `docs/.superpowers/sdd/2026-09-09-phase7-implementation-plan/task-13-report.md`.
+and stop column every symbol drew from at every level) are in the `--out` JSON. A copy of this run's
+output (`task-13-full-ladder.json`, regenerated alongside this fix and confirmed to reproduce every
+figure in this report to the same precision) and the raw `instrument_best_config`/registry dumps used
+for the hand cross-checks below live in the working notes directory,
+`docs/.superpowers/sdd/2026-09-09-phase7-implementation-plan/` (untracked locally — see
+`task-13-report.md` there for the full trail); `/tmp` is not that place — it does not survive a reboot
+and should not be treated as a durable destination for either the JSON or the exports it reads.
 
 ## 8. Self-review
 
-**Could any series have drawn signals from the wrong export?** Checked four independent ways, none
-of which is "the script agreeing with itself": (1) `verify_provenance` re-derives the expected
-export/stop-column from `instrument_best_config` from scratch and asserts it against what was
-actually loaded — ran clean on all 6 levels; (2) all 41 published `(filter_mode, filter_threshold,
-entry_toggles)` combinations were cross-checked against the real `/tmp/p7-exports/` directory listing
-before any portfolio run — zero missing; (3) the L4/L5 fallback symbol sets (§3) were hand-predicted
-from the live registry's `family`/`cluster_id` columns *before* running the script, and the script's
-own runtime log reproduced the identical sets exactly; (4) two symbols were hand-verified end to end,
-outside the script: **BTCUSDT** at L5 (own row: `RIBBON_OFFSET`/`ADX@25`/`E` → export
+**Could any series have drawn signals from the wrong export?** Checked four independent ways. Of these,
+(1) is the only one that inspects what a `SeriesInput` actually ended up holding at runtime; (2)–(4)
+confirm **resolution** — that a config maps to a real export, and that the fallback logic sends the
+right symbols to the right scope — which is necessary but is a different question from **loading**,
+i.e. whether the bytes that ended up in `SeriesInput.signals` actually came from the export the
+resolved config names.
+
+(1) `verify_provenance`'s independent-read half fingerprints each symbol's actual `SeriesInput.signals`
+and compares it against a fresh, second parse of the export file and stop column the resolved config
+implies — a parse that does not call `get_signals` or share its cache, so it cannot be fooled by a bug
+in that function. Ran clean on all 6 real levels. This is a fix made *during* this task's own review
+cycle: an earlier version of this check only re-derived `config_key`/`stop_column` from
+`instrument_best_config` and compared them to the provenance dict the same build step had written —
+bookkeeping, not loading, and blind to a `get_signals` bug that returns the wrong rows while leaving
+that bookkeeping untouched. That failure mode was proven reachable by monkeypatching `get_signals` to
+return the `NONE-x__EMR`/`sl_atr_price` export for every series regardless of symbol — the "every
+series loaded from one export" hazard this whole check exists for — and confirming the *old* check
+passed silently on it (the sabotaged L5 would have reported plausible-looking numbers, p25≈1.066/
+median≈1.084, and been wrong) while the *fixed* check now raises immediately, on the first symbol,
+naming the exact export/column mismatch. See `task-13-report.md` in the working notes for the full
+before/after probe output.
+
+(2) All 41 published `(filter_mode, filter_threshold, entry_toggles)` combinations were cross-checked
+against the real `/tmp/p7-exports/` directory listing before any portfolio run — zero missing. This
+confirms every resolved config names a directory that exists; it says nothing about which bytes a
+given run actually read from it. (3) The L4/L5 fallback symbol sets (§3) were hand-predicted from the
+live registry's `family`/`cluster_id` columns *before* running the script, and the script's own runtime
+log reproduced the identical sets exactly — confirms the cascade resolves the right symbols to the
+right scope, not what those symbols' `SeriesInput`s were built from. (4) Two symbols were hand-verified
+end to end, outside the script: **BTCUSDT** at L5 (own row: `RIBBON_OFFSET`/`ADX@25`/`E` → export
 `ADX-25p0__E`) — `awk`-counting that export's raw `BTCUSDT,1d` rows gives 33, split 28-before/5-on-
 or-after 2025-03-28 by hand, exactly matching `instrument_best_config`'s stored
 `train_signals=28`/`test_signals=5`; **SUIUSDT** at L5 (fallback to L4's `crypto-complex`:
 `RECENT_SWING`/`ADX@25`/`M,R,V` → export `ADX-25p0__MRV`) — 9 raw signal rows, correctly below
-`min_trades=20`, which is exactly why SUIUSDT has no bespoke L5 row in the first place.
+`min_trades=20`, which is exactly why SUIUSDT has no bespoke L5 row in the first place. This is the
+closest of the three to touching loaded content, but it is two hand-picked symbols checked once, not
+the systematic, all-33×6 check (1) now is.
 
 **Is the test window filtered by entry time consistently with `windows.split_trades`?** Yes —
 verified by reading `portfolio.py` source: a `_PortfolioPosition`'s `to_trade_dict` sets
@@ -259,8 +324,9 @@ required after finding a seed-only RNG collapses to a fixed permutation at n=2 c
 evidence in this run's own data: L0's 40 seeds span 1.013–1.675 and are visibly bimodal (§2) — a
 single fixed permutation reused every bar could not produce that spread.
 
-**Test suites.** `devops/scripts` (with `REGISTRY_ADMIN_DSN` exported): 310 passed (287 baseline + 23
-new, `test_granularity_ladder.py`). `backtest-analyzer`: 351 passed (347 + 4 — the 4 previously
+**Test suites.** `devops/scripts` (with `REGISTRY_ADMIN_DSN` exported): 318 passed (287 baseline + 31
+in `test_granularity_ladder.py`, up from an initial 23 after the provenance-check fix reviewed below
+added coverage of its own). `backtest-analyzer`: 351 passed (347 + 4 — the 4 previously
 reported as skipped require `REGISTRY_DSN`, which was exported for this task per its own
 instructions; not a change to that suite). Neither `backtest_result` nor `instrument_best_config` was
 written to — the read path used `registry_db.connect()` with `conn.set_session(readonly=True)` set
