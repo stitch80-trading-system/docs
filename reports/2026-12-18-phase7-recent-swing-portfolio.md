@@ -56,7 +56,7 @@ PF" removes that run's own top series from its trade list after the fact; it is 
 | **`RECENT_SWING`** | **ZECUSDT** | **45.6%** | **50.5%** (15.8–56.6%) | ZECUSDT 27, ARBUSDT 8, ARB 5 | 1.074 / 1.292 |
 | `RIBBON_OFFSET` | ZECUSDT | 13.3% | 9.9% (9.4–33.6%) | ARB 33, ZECUSDT 7 | 1.036 / 1.069 |
 
-Against the concentration guard's proposed threshold of 20%, the median `RECENT_SWING` run is two
+Against the concentration guard's threshold of 20%, the median `RECENT_SWING` run is two
 and a half times over.
 
 **The two modes of §1 are the presence and absence of one trade.** In the 27 high runs ZECUSDT is

@@ -22,9 +22,9 @@ pooled gross profit. A scope too small to satisfy the threshold even at equal sh
 rejected. A configuration resting on a few series of a wide scope is rejected; that is the DOGEUSDT
 case.
 
-**Two values are proposed and not yet confirmed by the project owner:**
+**Two values, confirmed by the project owner on 2026-12-18:**
 
-| | Proposed | Alternative |
+| | Confirmed | Alternative considered |
 |---|---|---|
 | Threshold | **0.20** | 0.25 |
 | On breach, in selection | **reject** the candidate, take the next best | flag only |
@@ -53,7 +53,7 @@ inverted the rejection on a copy and three tests failed each time.
 
 **What this does not do.**
 - `instrument_best_config` is unchanged. Its 41 rows are run 5's unguarded selection. Under the
-  proposed defaults `run_selection.py` would now choose differently at L1 (and so L2, L3) and at
+  confirmed defaults `run_selection.py` would now choose differently at L1 (and so L2, L3) and at
   L4 `crypto-complex`. Re-running it is a database write and was not done.
 - The share is not persisted. `instrument_best_config` has no column for it; adding one is a
   migration.
@@ -61,7 +61,7 @@ inverted the rejection on a copy and three tests failed each time.
 - It measures share of gross profit, not share of the edge. A series at exactly 20% of gross profit
   passes while the profit factor without it can be 1.0. The shipped baseline's test figure is that
   shape (22% ZECUSDT, 1.305 with, 1.067 without). The ex-top profit factor is reported next to the
-  share for this reason and rejects nothing; whether it should is part of decision 1 below.
+  share for this reason and rejects nothing. Whether it should is still open (§6).
 - The ladder cannot be re-run for anything but L0: see §3.
 
 ## 2. `RECENT_SWING` at the portfolio level
@@ -115,14 +115,16 @@ triggers cannot.
 
 ## 5. Decisions waiting
 
-1. **Guard threshold and behaviour** (§1): confirm 0.20 and reject, or choose otherwise.
+1. ~~Guard threshold and behaviour~~ **Settled 2026-12-18: 0.20, reject.**
 2. **The ADX override verdicts** (keep GOLD and SILVER; drop CL, COPPER, NVDA; BRENTOIL unjudged).
    Not applied. It edits `application.conf` and will move the golden-file test.
 3. **Whether to re-run selection under the guard** and add the share columns to
-   `instrument_best_config`. Useful before Phase 8.2 shows that table; pointless before decision 1.
+   `instrument_best_config`. Useful before Phase 8.2 shows that table.
 
 ## 6. Follow-ups, none done
 
+- Decide whether a floor on the ex-top profit factor should also reject (share of the edge, not
+  only share of profit).
 - Count concentration by underlying as well as by series.
 - Persist `max_series_gross_profit_share` and the ex-top profit factor in `instrument_best_config`.
 - A portfolio re-run without ZECUSDT and both ARB listings, if the residual `RECENT_SWING` edge is
