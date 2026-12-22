@@ -1,0 +1,154 @@
+L0 * unchanged
+L1 * changed
+    filter_threshold: 25.0 -> 15.0
+    entry_toggles: R,V -> M,R,V
+    train_signals: 211 -> 756
+    train_trades: 211 -> 756
+    train_profit_factor: 5.8870849541756485 -> 2.5902342691559754
+    train_return_pct: 64.49689454105575 -> 16.735943480897564
+    train_series_count: 9 -> 21
+    test_signals: 45 -> 249
+    test_trades: 45 -> 249
+    test_profit_factor: 0.28896266667407716 -> 1.1505941744990795
+    test_return_pct: -3.930334596631011 -> 0.5971102428574884
+    test_series_count: 9 -> 21
+    train_test_gap: 5.598122287501571 -> 1.439640094656896
+L2 1d changed
+    filter_threshold: 25.0 -> 15.0
+    entry_toggles: R,V -> M,R,V
+    train_signals: 211 -> 756
+    train_trades: 211 -> 756
+    train_profit_factor: 5.8870849541756485 -> 2.5902342691559754
+    train_return_pct: 64.49689454105575 -> 16.735943480897564
+    train_series_count: 9 -> 21
+    test_signals: 45 -> 249
+    test_trades: 45 -> 249
+    test_profit_factor: 0.28896266667407716 -> 1.1505941744990795
+    test_return_pct: -3.930334596631011 -> 0.5971102428574884
+    test_series_count: 9 -> 21
+    train_test_gap: 5.598122287501571 -> 1.439640094656896
+L3 crypto changed
+    filter_threshold: 25.0 -> 15.0
+    entry_toggles: R,V -> M,R,V
+    train_signals: 211 -> 756
+    train_trades: 211 -> 756
+    train_profit_factor: 5.8870849541756485 -> 2.5902342691559754
+    train_return_pct: 64.49689454105575 -> 16.735943480897564
+    train_series_count: 9 -> 21
+    test_signals: 45 -> 249
+    test_trades: 45 -> 249
+    test_profit_factor: 0.28896266667407716 -> 1.1505941744990795
+    test_return_pct: -3.930334596631011 -> 0.5971102428574884
+    test_series_count: 9 -> 21
+    train_test_gap: 5.598122287501571 -> 1.439640094656896
+L4 crypto-complex changed
+    filter_threshold: 25.0 -> 15.0
+    entry_toggles: M,R,V -> M,V
+    train_signals: 169 -> 513
+    train_trades: 169 -> 513
+    train_profit_factor: 6.841991737908692 -> 2.6924159403184897
+    train_return_pct: 83.9985000376373 -> 17.166360543385444
+    train_series_count: 7 -> 15
+    test_signals: 34 -> 174
+    test_trades: 34 -> 174
+    test_profit_factor: 0.33576307774956565 -> 1.0982965631720905
+    test_return_pct: -4.216111646423362 -> 0.406677219693449
+    test_series_count: 7 -> 15
+    train_test_gap: 6.506228660159126 -> 1.5941193771463993
+L4 standalone:AAVE changed
+    overrides_verified: True -> False
+L4 standalone:ARB changed
+    overrides_verified: True -> False
+L4 standalone:ATOM changed
+    overrides_verified: True -> False
+L4 standalone:INJ unchanged
+L4 standalone:LDO unchanged
+L4 standalone:NEAR unchanged
+L4 standalone:PENDLE changed
+    overrides_verified: True -> False
+L4 standalone:UNI unchanged
+L4 standalone:ZEC unchanged
+L5 1000SHIBUSDT:1d unchanged
+L5 AAVEUSDT:1d changed
+    overrides_verified: True -> False
+L5 ADAUSDT:1d unchanged
+L5 APTUSDT:1d unchanged
+L5 ARB:1d changed
+    overrides_verified: True -> False
+L5 ARBUSDT:1d changed
+    overrides_verified: True -> False
+L5 ATOMUSDT:1d changed
+    overrides_verified: True -> False
+L5 BCHUSDT:1d changed
+    overrides_verified: True -> False
+L5 BNBUSDT:1d unchanged
+L5 BTC:1d unchanged
+L5 BTCUSDT:1d changed
+    overrides_verified: True -> False
+L5 DOGEUSDT:1d unchanged
+L5 DOTUSDT:1d unchanged
+L5 ETH:1d changed
+    overrides_verified: True -> False
+L5 ETHUSDT:1d changed
+    overrides_verified: True -> False
+L5 FETUSDT:1d changed
+    overrides_verified: True -> False
+L5 INJUSDT:1d unchanged
+L5 LDOUSDT:1d unchanged
+L5 LINKUSDT:1d unchanged
+L5 NEARUSDT:1d unchanged
+L5 OPUSDT:1d changed
+    overrides_verified: True -> False
+L5 PENDLEUSDT:1d changed
+    overrides_verified: True -> False
+L5 SOL:1d unchanged
+L5 SOLUSDT:1d unchanged
+L5 UNIUSDT:1d unchanged
+L5 XRPUSDT:1d unchanged
+L5 ZECUSDT:1d unchanged
+newly recorded (not in the stored rows): test_ex_top_profit_factor, test_top_series, test_top_series_share, train_ex_top_profit_factor, train_top_series, train_top_series_share
+concentration:
+  L0 *: train DOGEUSDT:1d share=0.11 ex-top=1.679 | test ZECUSDT:1d share=0.25 ex-top=1.117
+  L1 *: train DOGEUSDT:1d share=0.20 ex-top=2.255 | test ETH:1d share=0.11 ex-top=1.071
+  L2 1d: train DOGEUSDT:1d share=0.20 ex-top=2.255 | test ETH:1d share=0.11 ex-top=1.071
+  L3 crypto: train DOGEUSDT:1d share=0.20 ex-top=2.255 | test ETH:1d share=0.11 ex-top=1.071
+  L4 crypto-complex: train ETH:1d share=0.18 ex-top=2.362 | test ETH:1d share=0.14 ex-top=1.026
+  L4 standalone:AAVE: train AAVEUSDT:1d share=1.00 ex-top=- | test AAVEUSDT:1d share=1.00 ex-top=-
+  L4 standalone:ARB: train ARB:1d share=0.50 ex-top=1.482 | test ARBUSDT:1d share=0.50 ex-top=4.358
+  L4 standalone:ATOM: train ATOMUSDT:1d share=1.00 ex-top=- | test ATOMUSDT:1d share=1.00 ex-top=-
+  L4 standalone:INJ: train INJUSDT:1d share=1.00 ex-top=- | test INJUSDT:1d share=1.00 ex-top=-
+  L4 standalone:LDO: train LDOUSDT:1d share=1.00 ex-top=- | test LDOUSDT:1d share=1.00 ex-top=-
+  L4 standalone:NEAR: train NEARUSDT:1d share=1.00 ex-top=- | test NEARUSDT:1d share=1.00 ex-top=-
+  L4 standalone:PENDLE: train PENDLEUSDT:1d share=1.00 ex-top=- | test PENDLEUSDT:1d share=1.00 ex-top=-
+  L4 standalone:UNI: train UNIUSDT:1d share=1.00 ex-top=- | test UNIUSDT:1d share=1.00 ex-top=-
+  L4 standalone:ZEC: train ZECUSDT:1d share=1.00 ex-top=- | test -
+  L5 1000SHIBUSDT:1d: train 1000SHIBUSDT:1d share=1.00 ex-top=- | test 1000SHIBUSDT:1d share=1.00 ex-top=-
+  L5 AAVEUSDT:1d: train AAVEUSDT:1d share=1.00 ex-top=- | test AAVEUSDT:1d share=1.00 ex-top=-
+  L5 ADAUSDT:1d: train ADAUSDT:1d share=1.00 ex-top=- | test ADAUSDT:1d share=1.00 ex-top=-
+  L5 APTUSDT:1d: train APTUSDT:1d share=1.00 ex-top=- | test APTUSDT:1d share=1.00 ex-top=-
+  L5 ARB:1d: train ARB:1d share=1.00 ex-top=- | test ARB:1d share=1.00 ex-top=-
+  L5 ARBUSDT:1d: train ARBUSDT:1d share=1.00 ex-top=- | test ARBUSDT:1d share=1.00 ex-top=-
+  L5 ATOMUSDT:1d: train ATOMUSDT:1d share=1.00 ex-top=- | test ATOMUSDT:1d share=1.00 ex-top=-
+  L5 BCHUSDT:1d: train BCHUSDT:1d share=1.00 ex-top=- | test BCHUSDT:1d share=1.00 ex-top=-
+  L5 BNBUSDT:1d: train BNBUSDT:1d share=1.00 ex-top=- | test BNBUSDT:1d share=1.00 ex-top=-
+  L5 BTC:1d: train BTC:1d share=1.00 ex-top=- | test BTC:1d share=1.00 ex-top=-
+  L5 BTCUSDT:1d: train BTCUSDT:1d share=1.00 ex-top=- | test BTCUSDT:1d share=1.00 ex-top=-
+  L5 DOGEUSDT:1d: train DOGEUSDT:1d share=1.00 ex-top=- | test DOGEUSDT:1d share=1.00 ex-top=-
+  L5 DOTUSDT:1d: train DOTUSDT:1d share=1.00 ex-top=- | test DOTUSDT:1d share=1.00 ex-top=-
+  L5 ETH:1d: train ETH:1d share=1.00 ex-top=- | test ETH:1d share=1.00 ex-top=-
+  L5 ETHUSDT:1d: train ETHUSDT:1d share=1.00 ex-top=- | test ETHUSDT:1d share=1.00 ex-top=-
+  L5 FETUSDT:1d: train FETUSDT:1d share=1.00 ex-top=- | test FETUSDT:1d share=1.00 ex-top=-
+  L5 INJUSDT:1d: train INJUSDT:1d share=1.00 ex-top=- | test INJUSDT:1d share=1.00 ex-top=-
+  L5 LDOUSDT:1d: train LDOUSDT:1d share=1.00 ex-top=- | test LDOUSDT:1d share=1.00 ex-top=-
+  L5 LINKUSDT:1d: train LINKUSDT:1d share=1.00 ex-top=- | test LINKUSDT:1d share=1.00 ex-top=-
+  L5 NEARUSDT:1d: train NEARUSDT:1d share=1.00 ex-top=- | test NEARUSDT:1d share=1.00 ex-top=-
+  L5 OPUSDT:1d: train OPUSDT:1d share=1.00 ex-top=- | test OPUSDT:1d share=1.00 ex-top=-
+  L5 PENDLEUSDT:1d: train PENDLEUSDT:1d share=1.00 ex-top=- | test PENDLEUSDT:1d share=1.00 ex-top=-
+  L5 SOL:1d: train SOL:1d share=1.00 ex-top=- | test SOL:1d share=1.00 ex-top=-
+  L5 SOLUSDT:1d: train SOLUSDT:1d share=1.00 ex-top=- | test SOLUSDT:1d share=1.00 ex-top=-
+  L5 UNIUSDT:1d: train UNIUSDT:1d share=1.00 ex-top=- | test UNIUSDT:1d share=1.00 ex-top=-
+  L5 XRPUSDT:1d: train XRPUSDT:1d share=1.00 ex-top=- | test XRPUSDT:1d share=1.00 ex-top=-
+  L5 ZECUSDT:1d: train ZECUSDT:1d share=1.00 ex-top=- | test -
+added: 0, removed: 0, changed: 19, unchanged: 22
+overrides_verified: 15 before, 0 after
+dry run: nothing was written
