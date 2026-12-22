@@ -38,23 +38,25 @@ The other 15 changed only in the flag, from true to false: 4 at L4 and 11 at L5.
 - They are not an edge. Without their top series the test PFs are 1.071 and 1.026. The shipped configuration (L0,
   unchanged) has 1.404, and 1.117 without ZECUSDT.
 - L1 passes the guard narrowly: 19.6% against a limit of 20%.
-- A dry run after the write reports 41 unchanged. `universe_member` has the same checksum before and after.
+- A dry run after the write reports 41 unchanged.
 
 Old rows: [`../reports/data/2026-12-22-run5-best-config-before.csv`](../reports/data/2026-12-22-run5-best-config-before.csv),
 checked to reload identically. Full diff:
 [`../reports/data/2026-12-22-run5-reselection-dry-run.txt`](../reports/data/2026-12-22-run5-reselection-dry-run.txt).
 To put the old rows back, delete run 5's rows and `\copy` the CSV in, naming the 25 columns of its header.
 
-## The registry still holds the old flags
+## The registry: 27 overrides cleared, Kafka still to follow
 
 `publish_best_config.py` does not filter on the flag. It publishes **all 27** L5 configurations and copies the flag
-beside each one. Phase 7 ran it, so `universe_member` still has 27 L5 overrides, 11 of them with
-`overrides_verified = true`. Those are the 11 L5 rows that just lost the flag. The engine carries the field in
-`InstrumentConfig.avsc` but no engine code reads it.
+beside each one. Phase 7 ran it, so `universe_member` held 27 L5 overrides, 11 of them with
+`overrides_verified = true` under the old rule. The owner had them cleared on 2026-12-22: `strategy_overrides` is `{}`
+and the flag is false on those 27 rows. Only the six ADX overrides from Phase 4 are left, unverified, and no registry row
+is verified. The rows as they were:
+[`../reports/data/2026-12-22-registry-overrides-before.csv`](../reports/data/2026-12-22-registry-overrides-before.csv).
 
-This is harmless while `registry.enabled` is `false`. It has to be settled before that is switched on: turning the
-registry on would apply 27 overrides that failed out of sample, whatever their flag says. Publishing was out of scope
-here, so nothing was changed.
+**The `config.instruments` topic was not updated**, because Kafka is down. The engine reads that topic, not Postgres,
+and Phase 7 published the 27 overrides to it. Before `registry.enabled` is ever set to `true`, run
+`registry_publish.py --write`. Running `publish_best_config.py --write` again would bring all 27 back.
 
 ## Frontend
 
