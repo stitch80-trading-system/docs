@@ -27,10 +27,12 @@ number on it is right.
 
 1. **Test window is the result.** Train is shown beside it, dimmed. `full` contains train, so it is
    shown only for signal-type attribution, which exists in no other window, and is labelled in-sample.
-2. **Fewer than 20 trades is noise.** Every PF carries its trade count. Below 20 it is greyed, tagged
-   `noise`, and ranked below every row that has 20 or more, whatever its PF.
+2. **Fewer than 20 trades is noise.** Every PF carries its trade count. Below 20 the whole result is
+   greyed, tagged `noise`, and ranked below every row that has 20 or more. Among themselves noise rows are
+   ordered by trade count, never by PF.
 3. **A pooled PF names its top series**: that series, its share of gross profit, the PF without it, and
-   `pass` / `breach` / `n/a` at 0.20, on the same definitions as `selection.py` guard 7.
+   `pass` / `breach` / `n/a` at 0.20, on the same definitions as `selection.py` guard 7. A pooled PF of
+   1.5 or more is highlighted only when that status is `pass`.
 4. **Looking through configurations is selection.** The series page says how many configurations are on
    screen and that picking the best test row is choosing on the test window.
 5. A missing PF is never blank: `no trades` (metrics null) and `no losses` (gross loss 0) are different.
@@ -43,8 +45,8 @@ number on it is right.
 - *One configuration across instruments.* Default is the shipped configuration over capital-eligible
   series. A pooled summary, then one row per series: venue, cluster, tier, train, test, return, max
   drawdown, share of test gross profit.
-- *What selection picked:* the 41 `instrument_best_config` rows, with concentration computed on read and
-  a note that they predate the guard. `overrides_verified` is shown as what it is, "test PF ≥ 1.5",
+- *What selection picked:* the 41 `instrument_best_config` rows, with concentration computed on read for
+  both windows (the guard acts on train) and a count of the rows it would have rejected. `overrides_verified` is shown as what it is, "test PF ≥ 1.5",
   because it has no trade-count condition: 14 of run 5's 15 flagged rows have fewer than 20 test trades.
 
 **`/backtests/[symbol]/[interval]`** (`run`, `variant`): every configuration for one series, 270 per
