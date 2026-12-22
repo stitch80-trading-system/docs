@@ -406,6 +406,12 @@ result is not a signal-quality problem that better trigger selection could fix.
 
 ## 11. Per-instrument best configurations, and why they do not hold
 
+> **Superseded in part, 2026-12-22.** Run 5 was re-selected under the concentration guard, and
+> `overrides_verified` now also needs 20 independent test trades. The configurations and figures below are
+> unchanged, but **no row is verified any more**: every ✅ in this table is now —. L1–L3 and L4
+> `crypto-complex` have new winners. See
+> [`plans/2026-12-22-phase8-selection-guard-outcome.md`](plans/2026-12-22-phase8-selection-guard-outcome.md).
+
 `instrument_best_config` holds 41 rows for run 5: one each at L0–L3, ten at L4, 27 at L5. Selection
 ranks pooled after-cost PF on the **training window only**, under six guards including a 20-trade
 minimum per series, with a deterministic tie-break cascade — 29 of 41 published rows sat on exact
