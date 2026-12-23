@@ -1,5 +1,8 @@
 # Phase 7 outcome, and handoff to the next session
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-10
 Parent plan: `docs/plans/2026-09-02-universe-scale-up-plan.md`
 Design: `docs/plans/2026-09-08-phase7-universe-backtest-design.md`
@@ -248,7 +251,7 @@ Everything in the Phase 4 handoff §6 and the Phase 6 handoff §6 still holds. A
 **The results database.** Migrations `007` and `008` are applied. Read anything with:
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 export REGISTRY_DSN="postgresql://trading:$(grep -E '^TIMESCALEDB_PASSWORD=' devops/docker/.env | cut -d= -f2-)@localhost:5432/trading_data"
 export REGISTRY_ADMIN_DSN="$REGISTRY_DSN"     # the devops test fixtures read this one
 ```
@@ -526,7 +529,7 @@ registered (`enriched-klines-sink`, `enriched-klines-backtest-sink`).
 ### Resuming
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops/docker
+cd ~/TradingSystem/devops/docker
 docker compose -f full-stack.yaml up -d kafka-1 kafka-2 kafka-3 schema-registry-local kafka-connect timescaledb
 ```
 

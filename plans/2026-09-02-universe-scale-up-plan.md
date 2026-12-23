@@ -1,5 +1,8 @@
 # Universe Scale-Up Plan — 94 Instruments
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-02
 Status: approved for execution
 Supersedes nothing. Extends `adr/0001-signal-engine-is-source-of-truth.md`.

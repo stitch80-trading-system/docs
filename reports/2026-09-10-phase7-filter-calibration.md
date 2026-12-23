@@ -314,7 +314,7 @@ to be right.
 Analysis script (scratchpad, not committed — throwaway per the task's scope):
 
 ```
-/private/tmp/claude-501/-Users-stitch80-TradingSystem/70a629f7-cee9-4d66-a19c-a9f3a5f6d158/scratchpad/filter_fidelity_calibration.py
+<scratch>/filter_fidelity_calibration.py
 ```
 
 It loads both exports and every series' candle file, excludes the six series from §3, runs
@@ -323,8 +323,8 @@ statistic in this report plus the `COPPER:1d` bar-level ADX trace in §7. It als
 216-row per-series CSV (`filter_fidelity_per_series.csv`) next to itself. Rerun with:
 
 ```bash
-cd /Users/stitch80/TradingSystem
-python3 /private/tmp/claude-501/-Users-stitch80-TradingSystem/70a629f7-cee9-4d66-a19c-a9f3a5f6d158/scratchpad/filter_fidelity_calibration.py
+cd ~/TradingSystem
+python3 <scratch>/filter_fidelity_calibration.py
 ```
 
 Both files are session-scoped scratchpad, not durable — anyone re-verifying this later than this

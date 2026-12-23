@@ -22,7 +22,7 @@ All repos committed and clean. `trading-data-processing-core/develop` @ `1538265
 Phase 2 has **no dependency on any other phase** — the app reads TimescaleDB and nothing else.
 
 **The frontend repo exists:** `https://github.com/stitch80-trading-system/trading-frontend`
-(private, empty). Clone it as a sibling directory under `/Users/stitch80/TradingSystem/`.
+(private, empty). Clone it as a sibling directory under `~/TradingSystem/`.
 
 ## 2. Why Phase 2 is next
 
@@ -111,7 +111,7 @@ docker compose -f full-stack.yaml up -d kafka-1 kafka-2 kafka-3 schema-registry-
 # 3. processing core. Prefer installDist over `./gradlew run`: it lets you override any
 #    HOCON key via JAVA_OPTS without editing committed config.
 cd ../../trading-data-processing-core
-export JAVA_HOME=/Users/stitch80/Library/Java/JavaVirtualMachines/corretto-21.0.11/Contents/Home
+export JAVA_HOME=~/Library/Java/JavaVirtualMachines/corretto-21.0.11/Contents/Home
 ./gradlew installDist
 ./build/install/trading-data-processing-core/bin/trading-data-processing-core
 #   force ADX for every symbol in this run (how SOLUSDT above was produced):
@@ -232,7 +232,7 @@ close 77948.39 with `ew_sl_price` 79113.59 — correct side, correct magnitude.
 ### Conventions
 
 - Every component is its own repo at `https://github.com/stitch80-trading-system/<name>`, checked
-  out as a sibling under `/Users/stitch80/TradingSystem/`.
+  out as a sibling under `~/TradingSystem/`.
 - **Model routing** (plan §6): plan in the main loop, execute through subagents, verify in the main
   loop. Sonnet `implementer` for code against a settled spec, Haiku `scout` for bulk reading, Haiku
   `test-runner` for suites, Opus `reviewer` for finished change-sets. Implementers cannot ask

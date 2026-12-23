@@ -1,5 +1,8 @@
 # The granularity ladder, out of sample, at the portfolio level
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-10 · Phase 7, Task 13 · Plan: [`2026-09-09-phase7-implementation-plan.md`](../plans/2026-09-09-phase7-implementation-plan.md)
 Consumes: `instrument_best_config` (Task 12/12b, `run_uid='phase7-20260910-d'`, `run_id=5`) · `portfolio.run_portfolio` (Task 10)
 Driver: `devops/scripts/granularity_ladder.py` (kept, with tests) · Reproduction command and full output: see §7
@@ -268,7 +271,7 @@ tests, no database or filesystem access. `EXPORTS_DIR` defaults to `/tmp/p7-expo
 overridable with `--exports-dir`. Reproduce with:
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 export REGISTRY_DSN="postgresql://trading:$(grep -E '^TIMESCALEDB_PASSWORD=' devops/docker/.env | cut -d= -f2-)@localhost:5432/trading_data"
 export REGISTRY_ADMIN_DSN="$REGISTRY_DSN"
 python3 devops/scripts/granularity_ladder.py --levels L0 L1 L2 L3 L4 L5 --seeds 40 \

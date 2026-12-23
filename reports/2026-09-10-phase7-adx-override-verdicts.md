@@ -1,5 +1,8 @@
 # Verdicts on the six unverified `:1d` ADX overrides
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-10 · Phase 7, Task 15 · Plan: [`2026-09-09-phase7-implementation-plan.md`](../plans/2026-09-09-phase7-implementation-plan.md)
 Consumes: `backtest_result` (`run_uid='phase7-20260910-d'`, `run_id=5`, 1,860,822 rows, `split_date='2025-03-28'`)
 Config under review: `trading-data-processing-core/src/main/resources/application.conf`, `ema-wave.overrides` block — **not modified by this report.**
@@ -298,7 +301,7 @@ read or used). No `UPDATE`/`INSERT`/`DELETE` was issued against `backtest_result
 `replay_sweep.py`, or `publish_best_config.py` was run. No Docker container was stopped.
 
 **Scripts and raw output**, for reproducing every figure in this report:
-- `/private/tmp/claude-501/-Users-stitch80-TradingSystem/70a629f7-cee9-4d66-a19c-a9f3a5f6d158/scratchpad/task15_query_4h_full.sql`
+- `<scratch>/task15_query_4h_full.sql`
   — the §2 query (4h, `full` window, `ATR_OFFSET`+`RECENT_SWING`+`RIBBON_OFFSET`, ADX all
   thresholds + NONE)
 - `task15_result_4h_full.txt` — its raw output (90 rows)

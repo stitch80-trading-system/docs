@@ -1,5 +1,8 @@
 # EMA Wave — backtest findings
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 > Regenerated 2026-09-10 from Phase 7's full-universe sweep. **Everything this file said before
 > this date has been deleted, not annotated** — see §12 for the eight independent reasons none of
 > it survived.
@@ -532,7 +535,7 @@ Every number above is a query against `backtest_result` for `run_id = 5`, except
 `devops/scripts/granularity_ladder.py`.
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 export REGISTRY_DSN="postgresql://trading:$(grep -E '^TIMESCALEDB_PASSWORD=' devops/docker/.env | cut -d= -f2-)@localhost:5432/trading_data"
 export REGISTRY_ADMIN_DSN="$REGISTRY_DSN"
 ```

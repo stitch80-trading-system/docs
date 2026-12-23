@@ -1,5 +1,8 @@
 # Phase 7 follow-ups: outcome
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-12-18
 Follows: [`2026-09-10-phase7-outcome-handoff.md`](2026-09-10-phase7-outcome-handoff.md) §9.1 and §9.3
 Report: [`../reports/2026-12-18-phase7-recent-swing-portfolio.md`](../reports/2026-12-18-phase7-recent-swing-portfolio.md)

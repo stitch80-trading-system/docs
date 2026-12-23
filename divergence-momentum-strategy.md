@@ -1,5 +1,8 @@
 # Divergence+Momentum Strategy
 
+> [!NOTE]
+> Removed. This strategy was taken out of the signal engine on 2026-09-05. The document and the source snapshot under strategies/divergence-momentum/ are kept as a record.
+
 ## Overview
 
 The Divergence+Momentum strategy combines RSI divergence detection with stochastic momentum triggers to identify potential reversals and trend continuations. Unlike the EMA Wave trend-following approach, this strategy uses fixed take-profit levels (TP1/TP2/TP3) alongside stop-loss.

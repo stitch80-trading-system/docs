@@ -1,5 +1,8 @@
 # Phase 7 — execution ledger (appendix)
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 The rulings, deferred findings and mid-flight corrections recorded while executing
 `docs/plans/2026-09-09-phase7-implementation-plan.md`. The outcome handoff distils the
 decisions; this preserves the reasoning and the stated cost-if-wrong behind each.
@@ -16,7 +19,7 @@ Started: 2026-09-09
 Ruling: **no git worktrees; work directly on each component's `develop` branch** — This is a
 four-repo project (`docs` on `main`, `devops`/`backtest-analyzer`/`trading-data-processing-core` on
 `develop`), and the work drives a live Docker stack, TimescaleDB and Kafka through **absolute**
-paths (`/Users/stitch80/TradingSystem/...` for the engine binary, the exports and the migrations).
+paths (`~/TradingSystem/...` for the engine binary, the exports and the migrations).
 A worktree would relocate those paths and break the engine invocation, the export scripts and the
 migration application. Six prior phases all worked directly on `develop`. Task 1 touches `devops`,
 which is on `develop`, not a main branch. — Cost if wrong: implementation lands on `develop`

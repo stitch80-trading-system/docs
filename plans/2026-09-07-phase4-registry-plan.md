@@ -219,7 +219,7 @@ The ADR must state, in prose:
 Run each check and confirm the ADR's claim matches:
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 grep -n "topic-patterns" trading-data-processing-core/src/main/resources/application.conf
 grep -c "" docs/reports/2026-09-06-phase5-coverage.csv   # expect 223 (222 rows + header)
 ```
@@ -229,7 +229,7 @@ Expected: two `*-topic-patterns` lines and no `symbols = [...]` list anywhere; `
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/docs
+cd ~/TradingSystem/docs
 git add adr/0002-instrument-registry-is-the-control-plane.md
 git commit -m "ADR 0002: the instrument registry is the control plane
 
@@ -666,7 +666,7 @@ def test_active_universe_excludes_non_active_versions(clean):
 - [ ] **Step 3: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_006.py -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_006.py -v
 ```
 
 Expected: collection succeeds, every test FAILS or ERRORs — the migration file does not exist yet if
@@ -675,8 +675,8 @@ you are doing this in strict order, or the constraints are missing if the SQL is
 - [ ] **Step 4: Apply the migration and run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pip install -r scripts/requirements.txt
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_006.py -v
+cd ~/TradingSystem/devops && python3 -m pip install -r scripts/requirements.txt
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_006.py -v
 ```
 
 Expected: 9 passed.
@@ -686,7 +686,7 @@ Expected: 9 passed.
 The stack is running with Phase 5's 640,826 rows. Apply by hand — do not recreate the container.
 
 ```bash
-docker exec -i timescaledb psql -U trading -d trading_data < /Users/stitch80/TradingSystem/devops/docker/init-scripts/006-instrument-registry.sql
+docker exec -i timescaledb psql -U trading -d trading_data < ~/TradingSystem/devops/docker/init-scripts/006-instrument-registry.sql
 ```
 
 Verify, and confirm nothing existing was touched:
@@ -717,7 +717,7 @@ a migration strategy. Every script from `006` on must be safe to run twice.
 - [ ] **Step 7: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add docker/init-scripts/006-instrument-registry.sql scripts/tests/test_migration_006.py scripts/requirements.txt README.md
 git commit -m "Add the instrument registry schema
 
@@ -862,7 +862,7 @@ def test_seeding_twice_is_refused_not_duplicated(scratch_db, seed_data):
 - [ ] **Step 3: Run the tests to verify they fail**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_registry_seed.py -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_registry_seed.py -v
 ```
 
 Expected: FAIL with `ModuleNotFoundError: No module named 'registry_seed'`.
@@ -964,7 +964,7 @@ with its reason, and every synthesised instrument.
 - [ ] **Step 5: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/ -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/ -v
 ```
 
 Expected: all tests pass, Task 2's included.
@@ -972,7 +972,7 @@ Expected: all tests pass, Task 2's included.
 - [ ] **Step 6: Seed the real database and verify against the source data**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 scripts/registry_seed.py
+cd ~/TradingSystem/devops && python3 scripts/registry_seed.py
 docker exec timescaledb psql -U trading -d trading_data -c "
 SELECT interval, tier, count(*) FROM active_universe GROUP BY 1,2 ORDER BY 1,2;
 SELECT count(*) FILTER (WHERE may_gate_capital) AS gating, count(*) AS total FROM active_universe;
@@ -990,7 +990,7 @@ Cross-check `gating` against the Phase 6 handoff §4: it reports 33 Tier A 1d se
 - [ ] **Step 7: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add scripts/registry_db.py scripts/registry_seed.py scripts/tests/
 git commit -m "Seed the registry from the 2026-09-02 universe
 
@@ -1061,7 +1061,7 @@ def test_store_selection_defaults_to_csv_when_no_dsn_is_set(monkeypatch):
 - [ ] **Step 2: Run the tests to verify they fail**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_registry.py -v
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_registry.py -v
 ```
 
 Expected: FAIL — `registry_store` does not exist.
@@ -1095,7 +1095,7 @@ if any disagree, the Postgres path is right and the CSV path's rule is the appro
 - [ ] **Step 4: Run the full backtest-analyzer suite**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest -q
 ```
 
 Expected: 249 existing tests plus the new ones, zero failures. **If any of the 249 fail, stop** —
@@ -1106,7 +1106,7 @@ the contract said no caller changes.
 Run one analysis both ways and diff the JSON:
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer/ema_wave
+cd ~/TradingSystem/backtest-analyzer/ema_wave
 python3 analyze.py --symbol BTCUSDT --data-source venue --json-out /tmp/csv.json
 REGISTRY_DSN=postgresql://trading:trading@localhost:5432/trading_data \
   python3 analyze.py --symbol BTCUSDT --data-source venue --json-out /tmp/pg.json
@@ -1119,7 +1119,7 @@ every net number.
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/registry_store.py ema_wave/registry.py tests/test_registry.py
 git commit -m "Read the registry from Postgres when REGISTRY_DSN is set
 
@@ -1184,7 +1184,7 @@ def test_screen_is_pure_and_makes_no_network_call(monkeypatch):
 - [ ] **Step 2: Run the tests to verify they fail**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_screener.py -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_screener.py -v
 ```
 
 Expected: FAIL — `No module named 'screener'`.
@@ -1211,13 +1211,13 @@ Expected: FAIL — `No module named 'screener'`.
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_screener.py -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_screener.py -v
 ```
 
 - [ ] **Step 5: Verify against the known-good 2026-09-02 result**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 scripts/screener.py --dry-run
+cd ~/TradingSystem/devops && python3 scripts/screener.py --dry-run
 ```
 
 This hits live venue APIs, so the pass count will **not** be 94 — market conditions have moved since
@@ -1229,7 +1229,7 @@ commit message.
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add scripts/screener.py scripts/tests/test_screener.py
 git commit -m "Add the screener job
 
@@ -1320,7 +1320,7 @@ fun `creates a compacted topic with cleanup policy compact and no retention`() {
 - [ ] **Step 3: Run to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./gradlew test --tests '*TopicManagerTest*'
 ```
 
@@ -1390,7 +1390,7 @@ def test_members_absent_from_the_new_version_are_tombstoned(republished_after_re
 - [ ] **Step 7: Run to verify they fail, then write `registry_publish.py`**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_registry_publish.py -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_registry_publish.py -v
 ```
 
 `registry_publish.py` requirements:
@@ -1408,7 +1408,7 @@ cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_
 - [ ] **Step 8: Run the tests, then publish for real and verify from the topic**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/ -v
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/ -v
 python3 scripts/registry_publish.py --write
 docker exec kafka-1 kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic config.instruments
 ```
@@ -1419,7 +1419,7 @@ the publisher reports 222 published, 0 tombstoned.
 - [ ] **Step 9: Commit (two repos)**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 git add src/main/resources/avro/InstrumentConfig.avsc src/main/kotlin/com/stitch80/processing/kafka/TopicManager.kt src/test/kotlin/com/stitch80/processing/kafka/TopicManagerTest.kt
 git commit -m "Add the InstrumentConfig schema and compacted-topic support
 
@@ -1428,7 +1428,7 @@ parse it as HOCON and layer it through the same withFallback merge the HOCON
 overrides already use -- a typed record would fork that merge into a second
 implementation and need a schema change per strategy parameter."
 
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add scripts/registry_publish.py scripts/tests/test_registry_publish.py
 git commit -m "Publish the active universe to the compacted config.instruments topic
 
@@ -1765,7 +1765,7 @@ Expected: the whole suite green — 99 existing plus the new tests, golden file 
 - [ ] **Step 10: Verify hot reload against the real stack**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./gradlew installDist
 APP_REGISTRY_ENABLED=true ./build/install/trading-data-processing-core/bin/trading-data-processing-core
 ```
@@ -1777,7 +1777,7 @@ docker exec timescaledb psql -U trading -d trading_data -c "
 UPDATE universe_member SET strategy_overrides = '{\"regime_filter\":{\"mode\":\"ADX\"}}'::jsonb
 WHERE listing_id = (SELECT id FROM listing WHERE storage_symbol = 'BTCUSDT')
   AND interval = '1d'"
-cd /Users/stitch80/TradingSystem/devops && python3 scripts/registry_publish.py --write
+cd ~/TradingSystem/devops && python3 scripts/registry_publish.py --write
 ```
 
 Expected: the engine logs the registry record change and the new generation **without restarting**,
@@ -1787,7 +1787,7 @@ republish afterwards.
 - [ ] **Step 11: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 git add src/main/kotlin src/main/resources/application.conf src/test/kotlin
 git commit -m "Consume the instrument registry as a global store
 
@@ -1890,9 +1890,9 @@ directly instead of inferring it from topic names."
 - [ ] **Step 1: Run every suite in every touched repo**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core && export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./gradlew test
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest -q
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/ -q
+cd ~/TradingSystem/trading-data-processing-core && export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./gradlew test
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest -q
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/ -q
 ```
 
 Record the actual counts. Do not claim green without pasting the output.
