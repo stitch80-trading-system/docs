@@ -125,10 +125,10 @@ When trailing SL is hit, an `EXIT_LONG` or `EXIT_SHORT` signal is emitted with t
 
 ## Exit Conditions
 
-The engine emits an exit signal in one case only: a trailing stop is configured and hit. With the default `trailing-sl.strategy = "NONE"` it emits no exit signals. The initial stop-loss price is attached to the entry signal, and applying it is left to whatever consumes the signal.
+The engine emits exit signals only when a trailing stop is configured. With the default `trailing-sl.strategy = "NONE"` it emits no exit signals. The initial stop-loss price is attached to the entry signal, and applying it is left to whatever consumes the signal.
 
-1. **Trailing SL hit** — Price crosses the trailing stop level. Implemented when a trailing strategy other than `NONE` is set.
-2. **Opposite signal** — A signal in the opposite direction replaces the position the engine tracks. No exit signal is emitted for the old position.
+1. **Trailing SL hit** — A bar is tested against the stop carried over from the previous bar; only if the position survives is the stop updated from that bar, for use on the next one. The exit fills at the stop, or at the bar's open when the bar opens beyond it. Implemented when a trailing strategy other than `NONE` is set.
+2. **New signal while a position is open** — With a trailing strategy set, the open position is first tested against its stop on that bar, whatever the direction of the new signal. If the stop is hit, the stop exit is emitted before the new entry. If it is not hit and the new signal is in the opposite direction, an exit of type `REVERSAL` is emitted before the new entry; a signal in the same direction replaces the position without an exit. With `NONE`, the new signal replaces the position the engine tracks and no exit is emitted.
 3. **EMA crossover exit** — EMA(8) crosses back below EMA(21) for longs (config: `ema-crossover-exit`). Configured but not implemented in the engine.
 4. **Ribbon close exit** — Price closes inside ribbon for N consecutive bars (config: `ribbon-close-exit`, `ribbon-close-consecutive = 3`). Configured but not implemented in the engine.
 5. **RSI divergence warning** (config: `rsi-divergence-warning`). Configured but not implemented in the engine.
