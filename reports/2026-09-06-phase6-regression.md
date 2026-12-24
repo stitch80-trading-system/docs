@@ -1,5 +1,8 @@
 # Phase 6 regression: BTCUSDT reproduced, every delta explained
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-06 · Phase 6, task 6.8 · Plan: `plans/2026-09-02-universe-scale-up-plan.md`
 Simulator spec: `backtest-analyzer/ema_wave/EXECUTION_MODEL.md` · Code: `phase6-backtest-correctness` @ `25f2add`
 Companion: `2026-09-06-phase6-adr0001-reconciliation.md`

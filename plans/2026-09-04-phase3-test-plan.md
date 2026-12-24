@@ -232,7 +232,7 @@ declares `jvmToolchain(21)`. The Kotlin compiler daemon crashes on that combinat
 Every Gradle invocation in this repo needs:
 
 ```
-export JAVA_HOME=/Users/stitch80/Library/Java/JavaVirtualMachines/corretto-21.0.11/Contents/Home
+export JAVA_HOME=~/Library/Java/JavaVirtualMachines/corretto-21.0.11/Contents/Home
 ```
 
 A stale daemon started under JDK 25 survives the fix — `./gradlew --stop` first.

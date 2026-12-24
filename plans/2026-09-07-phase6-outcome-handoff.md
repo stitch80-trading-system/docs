@@ -1,5 +1,8 @@
 # Phase 6 outcome, and handoff to the next session
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-07
 Parent plan: `docs/plans/2026-09-02-universe-scale-up-plan.md`
 Previous handoff: `docs/plans/2026-09-06-phase5-outcome-handoff.md` — its §6 environment notes and

@@ -1,5 +1,8 @@
 # Phase 7 — full-universe backtest: design
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 Date: 2026-09-08
 Parent plan: `docs/plans/2026-09-02-universe-scale-up-plan.md` § Phase 7
 Predecessor handoffs: `docs/plans/2026-09-08-phase4-outcome-handoff.md`,

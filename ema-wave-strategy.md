@@ -1,12 +1,15 @@
 # EMA Wave Trend-Following Strategy
 
+> [!NOTE]
+> This document describes the rule as implemented in the signal engine. Options marked "configured but not implemented in the engine" are parsed from configuration and have no effect. The performance of the rule was reviewed in [reports/2026-12-22-ema-wave-go-no-go-review.md](reports/2026-12-22-ema-wave-go-no-go-review.md), which found no demonstrated edge.
+
 ## Overview
 
 The EMA Wave strategy is a trend-following system that uses an EMA(34) ribbon to identify market regime and EMA(8/21) crossovers to time entries during pullbacks into the ribbon zone.
 
-**Core concept**: Enter with the trend when price pulls back to the EMA ribbon, exit when the trend reverses or a stop-loss is hit.
+**Core concept**: Enter with the trend when price pulls back to the EMA ribbon, exit when the trend reverses or a stop-loss is hit. The engine itself does not implement the trend-reversal exits; see [Exit Conditions](#exit-conditions).
 
-**Key difference from Divergence+Momentum strategy**: No take-profit levels. Positions are held until an exit signal fires (opposite signal, trailing SL, or exit condition). This is a pure trend-following approach designed to ride long moves.
+**Key difference from the removed Divergence+Momentum strategy**: No take-profit levels. The rule is meant to hold a position until an opposite signal or a stop, to ride long moves. In the engine, the only exit signal is a trailing stop hit, and trailing is off by default.
 
 ---
 
@@ -122,11 +125,15 @@ When trailing SL is hit, an `EXIT_LONG` or `EXIT_SHORT` signal is emitted with t
 
 ## Exit Conditions
 
-Positions close when any of these fires:
-1. **Trailing SL hit** — Price crosses the trailing stop level
-2. **Opposite signal** — A signal in the opposite direction fires
-3. **EMA crossover exit** — EMA(8) crosses back below EMA(21) for longs (config: `ema-crossover-exit`)
-4. **Ribbon close exit** — Price closes inside ribbon for N consecutive bars (config: `ribbon-close-exit`, `ribbon-close-consecutive = 3`)
+The engine emits exit signals only when a trailing stop is configured. With the default `trailing-sl.strategy = "NONE"` it emits no exit signals. The initial stop-loss price is attached to the entry signal, and applying it is left to whatever consumes the signal.
+
+1. **Trailing SL hit** — A bar is tested against the stop carried over from the previous bar; only if the position survives is the stop updated from that bar, for use on the next one. The exit fills at the stop, or at the bar's open when the bar opens beyond it. Implemented when a trailing strategy other than `NONE` is set.
+2. **New signal while a position is open** — With a trailing strategy set, the open position is first tested against its stop on that bar, whatever the direction of the new signal. If the stop is hit, the stop exit is emitted before the new entry. If it is not hit and the new signal is in the opposite direction, an exit of type `REVERSAL` is emitted before the new entry; a signal in the same direction replaces the position without an exit. With `NONE`, the new signal replaces the position the engine tracks and no exit is emitted.
+3. **EMA crossover exit** — EMA(8) crosses back below EMA(21) for longs (config: `ema-crossover-exit`). Configured but not implemented in the engine.
+4. **Ribbon close exit** — Price closes inside ribbon for N consecutive bars (config: `ribbon-close-exit`, `ribbon-close-consecutive = 3`). Configured but not implemented in the engine.
+5. **RSI divergence warning** (config: `rsi-divergence-warning`). Configured but not implemented in the engine.
+
+The charts below illustrate the exit rules as described; they are not engine output.
 
 ### Exit Condition Examples
 
@@ -204,13 +211,14 @@ ema-wave {
     ribbon-atr-multiplier = 0.5
     ema21-profit-threshold = 1.0   # % profit before EMA21 trailing activates
     chandelier-atr-multiplier = 3.0
-    chandelier-lookback = 22
+    chandelier-lookback = 22       # configured but not implemented in the engine
   }
 
   exit {
-    ema-crossover-exit = true
-    ribbon-close-exit = true
-    ribbon-close-consecutive = 3
+    ema-crossover-exit = true      # configured but not implemented in the engine
+    rsi-divergence-warning = false # configured but not implemented in the engine
+    ribbon-close-exit = true       # configured but not implemented in the engine
+    ribbon-close-consecutive = 3   # configured but not implemented in the engine
   }
 
   regime-filter {
@@ -227,7 +235,7 @@ ema-wave {
 }
 ```
 
-Per-symbol overrides go in `src/main/resources/symbols/<SYMBOL>.conf`.
+Per-symbol overrides go in the `ema-wave.overrides` block of `application.conf`, keyed `SYMBOL:interval`.
 
 ---
 
@@ -252,4 +260,3 @@ Per-symbol overrides go in `src/main/resources/symbols/<SYMBOL>.conf`.
 | `AdxCalculator.kt` | ADX computation for regime filter |
 | `AppConfig.kt` | Configuration parsing (EmaWaveConfig, TrailingSlConfig, etc.) |
 | `application.conf` | Default settings |
-| `symbols/*.conf` | Per-symbol overrides |

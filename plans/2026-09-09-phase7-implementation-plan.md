@@ -1,5 +1,8 @@
 # Phase 7 Full-Universe Backtest — Implementation Plan
 
+> [!NOTE]
+> Superseded. The numbers below predate the 2026-12-22 review, which found no demonstrated edge. See [the review](../reports/2026-12-22-ema-wave-go-no-go-review.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Produce a queryable per-instrument backtest matrix over every combination of exit variant × stop strategy × regime filter × entry-trigger subset, select a configuration per instrument validated out-of-sample, and publish it to the instrument registry.
@@ -88,8 +91,8 @@ These are measured facts, not assumptions. Do not re-derive them.
 Run both suites and write the numbers into the task's commit message later. Nothing is changed yet.
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest -q | tail -3
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests -q | tail -3
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest -q | tail -3
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests -q | tail -3
 ```
 
 Expected, measured 2026-09-09: the analyzer reports **`257 passed, 4 skipped`**. The 4 skips are
@@ -223,7 +226,7 @@ def test_migration_is_idempotent(scratch_db):
 - [ ] **Step 3: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_007.py -q
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_007.py -q
 ```
 
 Expected: FAIL — `relation "backtest_result" does not exist` (the conftest fixture applies only `006` so far).
@@ -412,7 +415,7 @@ Replace with:
 - [ ] **Step 6: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_007.py scripts/tests/test_migration_006.py -q
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_migration_007.py scripts/tests/test_migration_006.py -q
 ```
 
 Expected: PASS. `test_migration_006` must still pass — the fixture change must not disturb it.
@@ -420,7 +423,7 @@ Expected: PASS. `test_migration_006` must still pass — the fixture change must
 - [ ] **Step 7: Apply the migration to the running stack**
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 docker exec -i timescaledb psql -U trading -d trading_data < devops/docker/init-scripts/007-backtest-results.sql
 docker exec timescaledb psql -U trading -d trading_data -c "\dt backtest_*"
 docker exec timescaledb psql -U trading -d trading_data -c "SELECT count(*) FROM enriched_klines_backtest;"
@@ -431,7 +434,7 @@ Expected: three tables listed; the row count still reads exactly **640826**.
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add docker/init-scripts/007-backtest-results.sql scripts/tests/conftest.py scripts/tests/test_migration_007.py
 git commit -m "Phase 7: results schema (backtest_run, backtest_result, instrument_best_config)
 
@@ -527,7 +530,7 @@ def test_missing_column_in_file_is_refused(tmp_path):
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_stop_column.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_stop_column.py -q
 ```
 
 Expected: FAIL — `load_signals() got an unexpected keyword argument 'stop_column'`.
@@ -576,7 +579,7 @@ Keep the existing body's handling of any other columns it already parsed; this r
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_stop_column.py -q && python3 -m pytest -q | tail -3
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_stop_column.py -q && python3 -m pytest -q | tail -3
 ```
 
 Expected: new tests PASS, and the full suite's count is the Step-1 baseline plus 6, with no failures.
@@ -584,7 +587,7 @@ Expected: new tests PASS, and the full suite's count is the Step-1 baseline plus
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/analyze.py tests/test_stop_column.py
 git commit -m "Analyzer: select which engine stop price to simulate
 
@@ -667,7 +670,7 @@ def test_true_range_uses_previous_close_not_just_high_low():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_atr_series.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_atr_series.py -q
 ```
 
 Expected: FAIL — `cannot import name 'atr_series'`.
@@ -718,7 +721,7 @@ Ensure `import math` is present at the top of the module (`adx_series` already u
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_atr_series.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_atr_series.py -q
 ```
 
 Expected: PASS (4 tests).
@@ -728,12 +731,12 @@ Expected: PASS (4 tests).
 This is the step that makes the port trustworthy. Export a series and compare.
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 docker exec timescaledb psql -U trading -d trading_data -c "\COPY (SELECT open_time, open, high, low, close, atr FROM enriched_klines_backtest WHERE symbol='BTCUSDT' AND interval='1d' ORDER BY open_time) TO '/tmp/atr_check.csv' CSV HEADER"
 docker cp timescaledb:/tmp/atr_check.csv /tmp/atr_check.csv
 python3 - <<'PY'
-import csv, math, sys
-sys.path.insert(0, '/Users/stitch80/TradingSystem/backtest-analyzer')
+import csv, math, os, sys
+sys.path.insert(0, os.path.expanduser('~/TradingSystem/backtest-analyzer'))
 from ema_wave.indicators import atr_series
 rows = list(csv.DictReader(open('/tmp/atr_check.csv')))
 candles = [{'time': r['open_time'], 'open': float(r['open']), 'high': float(r['high']),
@@ -753,7 +756,7 @@ Expected: `max abs difference` is 0 or floating-point dust (< 1e-9). **If it is 
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/indicators.py tests/test_atr_series.py
 git commit -m "Analyzer: ATR port, validated against the engine's stored atr
 
@@ -866,7 +869,7 @@ def test_signal_with_no_matching_candle_is_refused():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_regime.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_regime.py -q
 ```
 
 Expected: FAIL — `No module named 'ema_wave.regime'`.
@@ -940,7 +943,7 @@ def filter_signals(signals, candles, mode, threshold=None, atr_sma_period=20):
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_regime.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_regime.py -q
 ```
 
 Expected: PASS (8 tests).
@@ -948,7 +951,7 @@ Expected: PASS (8 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/regime.py tests/test_regime.py
 git commit -m "Analyzer: post-hoc regime filter, for calibration only
 
@@ -1050,7 +1053,7 @@ def test_no_trades_at_all_gives_three_nones():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_windows.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_windows.py -q
 ```
 
 Expected: FAIL — `No module named 'ema_wave.windows'`.
@@ -1106,7 +1109,7 @@ def window_stats(trades, split_date, label, costs_modelled):
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_windows.py -q && python3 -m pytest -q | tail -3
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_windows.py -q && python3 -m pytest -q | tail -3
 ```
 
 Expected: 6 new tests PASS; full suite green.
@@ -1114,7 +1117,7 @@ Expected: 6 new tests PASS; full suite green.
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/windows.py tests/test_windows.py
 git commit -m "Analyzer: train/test/full windows from one trade list
 
@@ -1198,7 +1201,7 @@ def test_metrics_match_compute_stats_for_that_subset():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_signal_type_attribution.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_signal_type_attribution.py -q
 ```
 
 Expected: FAIL — `cannot import name 'attribute_by_signal_type'`.
@@ -1239,7 +1242,7 @@ def attribute_by_signal_type(trades, costs_modelled):
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_signal_type_attribution.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_signal_type_attribution.py -q
 ```
 
 Expected: PASS (4 tests).
@@ -1247,7 +1250,7 @@ Expected: PASS (4 tests).
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/report_json.py tests/test_signal_type_attribution.py
 git commit -m "Analyzer: attribute results to the signal type that opened each trade
 
@@ -1356,7 +1359,7 @@ def test_config_key_round_trips():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_replay_sweep.py -q
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_replay_sweep.py -q
 ```
 
 Expected: FAIL — `No module named 'replay_sweep'`.
@@ -1366,7 +1369,7 @@ Expected: FAIL — `No module named 'replay_sweep'`.
 Before writing the driver, verify the HOCON override path. `application.conf` uses `${?VAR}` substitution only for some keys; the rest are overridden via `-D` system properties (the Phase 2 handoff records `JAVA_OPTS="-Dapp.ema-wave.regime-filter.mode=ADX"`).
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 grep -n 'entry {' -A 10 src/main/resources/application.conf
 grep -n 'regime-filter {' -A 5 src/main/resources/application.conf
 ```
@@ -1408,8 +1411,9 @@ TOGGLE_ENV = {
     'E': 'APP_EMA_WAVE_ENTRY_EMA21_CONFLUENCE',
     'V': 'APP_EMA_WAVE_ENTRY_VOLUME_CONFIRMATION',
 }
-ENGINE = ('/Users/stitch80/TradingSystem/trading-data-processing-core/build/install/'
-          'trading-data-processing-core/bin/trading-data-processing-core')
+ENGINE = os.path.expanduser('~/TradingSystem/'
+                            'trading-data-processing-core/build/install/'
+                            'trading-data-processing-core/bin/trading-data-processing-core')
 BOOT = 'kafka-1:9090'
 
 
@@ -1590,7 +1594,7 @@ open_time,signal,signal_type,close,sl_strategy,sl_pct,sl_price,sl_atr_price,sl_s
 Candles do not vary across replays — the input never changes.
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 mkdir -p /tmp/p7-exports/candles
 docker exec timescaledb psql -U trading -d trading_data -t -A -F',' -c \
   "SELECT DISTINCT symbol, interval FROM enriched_klines_backtest ORDER BY 1,2" \
@@ -1608,7 +1612,7 @@ Expected: **222** files.
 - [ ] **Step 7: Smoke-run one replay**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 python3 scripts/replay_sweep.py --out-dir /tmp/p7-exports --only "$(python3 -c "import sys; sys.path.insert(0,'scripts'); import replay_sweep as r; print(r.config_key('ADX',25.0,'E,M,R'))")"
 docker exec timescaledb psql -U trading -d trading_data -c "SELECT count(*) FROM enriched_klines_backtest;"
 ```
@@ -1618,7 +1622,7 @@ Expected: settles in roughly 70 s; the real table still reads exactly **640826**
 - [ ] **Step 8: Run the tests and commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops && python3 -m pytest scripts/tests/test_replay_sweep.py -q
+cd ~/TradingSystem/devops && python3 -m pytest scripts/tests/test_replay_sweep.py -q
 git add scripts/replay_sweep.py scripts/tests/test_replay_sweep.py
 git commit -m "Phase 7: engine replay sweep driver
 
@@ -1645,7 +1649,7 @@ lag_total reads column 6. Column 5 is LOG-END-OFFSET, and summing it yields a
 - [ ] **Step 1: Start the sweep in the background**
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 nohup python3 scripts/replay_sweep.py --out-dir /tmp/p7-exports --skip-baseline \
   > /tmp/p7-sweep.log 2>&1 &
 echo "SWEEP_PID=$!"
@@ -1705,7 +1709,7 @@ If `NONE-x__EMR` does not reproduce the baseline, **stop**: the replay is not re
 - [ ] **Step 1: Compare engine-filtered against Python-filtered**
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 python3 - <<'PY'
 import csv, pathlib, sys
 sys.path.insert(0, 'backtest-analyzer')
@@ -1757,7 +1761,7 @@ This is a reported finding, not a gate — every swept row comes from its own re
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/docs
+cd ~/TradingSystem/docs
 git add reports/*phase7-filter-calibration.md
 git commit -m "Phase 7: filter-fidelity calibration
 
@@ -1846,7 +1850,7 @@ def test_multi_position_variant_still_refused_per_symbol():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_portfolio_heterogeneous.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_portfolio_heterogeneous.py -q
 ```
 
 Expected: FAIL — `run_portfolio() got an unexpected keyword argument 'variant_by_symbol'`.
@@ -1880,7 +1884,7 @@ Apply the existing `MultiPositionVariantNotAllowed` guard to **every** resolved 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_portfolio_heterogeneous.py -q && python3 -m pytest -q | tail -3
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_portfolio_heterogeneous.py -q && python3 -m pytest -q | tail -3
 ```
 
 Expected: 4 new tests PASS; the whole suite green, including every existing `portfolio` test — the default path must be untouched.
@@ -1888,7 +1892,7 @@ Expected: 4 new tests PASS; the whole suite green, including every existing `por
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/portfolio.py tests/test_portfolio_heterogeneous.py
 git commit -m "Portfolio: per-symbol configuration
 
@@ -2014,7 +2018,7 @@ def test_capital_eligible_is_false_at_4h(paths):
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_sweep.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_sweep.py -q
 ```
 
 Expected: FAIL — `No module named 'ema_wave.sweep'`.
@@ -2119,7 +2123,7 @@ indistinguishable from registry-backed ones.
 - [ ] **Step 6: Run the sweep**
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 export REGISTRY_DSN="postgresql://trading:$(grep -E '^TIMESCALEDB_PASSWORD=' devops/docker/.env | cut -d= -f2-)@localhost:5432/trading_data"
 nohup python3 devops/scripts/run_sweep.py --exports /tmp/p7-exports \
   --split-date 2025-03-28 --run-uid phase7-$(date +%Y%m%d) > /tmp/p7-analyzer.log 2>&1 &
@@ -2142,10 +2146,10 @@ Expected: 222 series, 15 subsets, 6 filters, and roughly 1.08M aggregate rows pl
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/sweep.py tests/test_sweep.py
 git commit -m "Analyzer: expand one replay export across variants, stops and windows"
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add scripts/results_db.py scripts/tests/test_results_db.py scripts/run_sweep.py
 git commit -m "Phase 7: results_db helpers and the sweep runner"
 ```
@@ -2266,7 +2270,7 @@ def test_ineligible_rows_are_excluded():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_selection.py -q
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_selection.py -q
 ```
 
 Expected: FAIL — `No module named 'ema_wave.selection'`.
@@ -2294,8 +2298,8 @@ It defaults false in the schema so that forgetting to set it fails closed.
 - [ ] **Step 5: Run the tests, then populate `instrument_best_config`**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_selection.py -q
-cd /Users/stitch80/TradingSystem && python3 devops/scripts/run_selection.py --run-uid phase7-$(date +%Y%m%d)
+cd ~/TradingSystem/backtest-analyzer && python3 -m pytest tests/test_selection.py -q
+cd ~/TradingSystem && python3 devops/scripts/run_selection.py --run-uid phase7-$(date +%Y%m%d)
 docker exec timescaledb psql -U trading -d trading_data -c \
   "SELECT granularity_level, count(*) FROM instrument_best_config GROUP BY 1 ORDER BY 1;"
 ```
@@ -2305,9 +2309,9 @@ Expected: L0 1, L1 1, L2 2, L3 ≤5, L4 ≤51, L5 ≤222.
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/backtest-analyzer
+cd ~/TradingSystem/backtest-analyzer
 git add ema_wave/selection.py tests/test_selection.py
-cd /Users/stitch80/TradingSystem/devops && git add scripts/run_selection.py
+cd ~/TradingSystem/devops && git add scripts/run_selection.py
 git commit -m "Analyzer: six-granularity selection on the training window
 
 Guards that matter more than the ranking itself: profit_factor is float('inf')
@@ -2348,7 +2352,7 @@ Do not bury a flat or negative ladder. It is the single most decision-relevant o
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/docs
+cd ~/TradingSystem/docs
 git add reports/*phase7-granularity-ladder.md
 git commit -m "Phase 7: the granularity ladder, out-of-sample
 
@@ -2412,7 +2416,7 @@ def test_unverified_config_publishes_with_overrides_verified_false():
 Write `build_override_doc` and the publisher. Set `overrides_verified` from the L5 row's own flag — never unconditionally true.
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 export REGISTRY_DSN="postgresql://trading:$(grep -E '^TIMESCALEDB_PASSWORD=' devops/docker/.env | cut -d= -f2-)@localhost:5432/trading_data"
 python3 devops/scripts/publish_best_config.py --run-uid phase7-$(date +%Y%m%d) --dry-run
 python3 devops/scripts/publish_best_config.py --run-uid phase7-$(date +%Y%m%d) --write
@@ -2423,7 +2427,7 @@ docker exec timescaledb psql -U trading -d trading_data -c \
 - [ ] **Step 3: Run replay 91 and compare**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 KAFKA_APP_ID=phase7-verify KAFKA_STATE_DIR=/tmp/ks-phase7-verify \
 KAFKA_BACKTEST_OUTPUT_TOPIC=enriched.klines.backtest.p7verify \
@@ -2439,7 +2443,7 @@ Export its signals and compare, per instrument, against the merged L5 selection 
 - [ ] **Step 4: Confirm nothing was switched on, then commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/trading-data-processing-core
+cd ~/TradingSystem/trading-data-processing-core
 grep -n 'enabled\|enforce-membership\|forward-signals' src/main/resources/application.conf | grep -E 'registry|forward'
 export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./gradlew test --tests '*EmaWaveGoldenFileTest*'
 git -C . status --porcelain src/test/resources/golden/
@@ -2448,7 +2452,7 @@ git -C . status --porcelain src/test/resources/golden/
 Expected: `registry.enabled`, `enforce-membership` and `forward-signals` all still `false`; the golden test green; the golden CSVs unmodified.
 
 ```bash
-cd /Users/stitch80/TradingSystem/devops
+cd ~/TradingSystem/devops
 git add scripts/publish_best_config.py scripts/tests/test_publish_best_config.py
 git commit -m "Phase 7: publish per-instrument configs to the registry, verified by replay
 
@@ -2497,7 +2501,7 @@ Also record that the five dead keys (`XYZ:NATGAS/EUR/GBP/JPY/DXY:1d`) have no ba
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/docs
+cd ~/TradingSystem/docs
 git add reports/*phase7-adx-override-verdicts.md
 git commit -m "Phase 7: verdicts on the six unverified ADX overrides
 
@@ -2527,7 +2531,7 @@ Follow the structure of `docs/plans/2026-09-08-phase4-outcome-handoff.md`: where
 - [ ] **Step 3: Final verification**
 
 ```bash
-cd /Users/stitch80/TradingSystem
+cd ~/TradingSystem
 for d in docs devops backtest-analyzer trading-data-processing-core; do
   printf "%-30s %s\n" "$d" "$(git -C $d status --porcelain | wc -l) uncommitted"
 done
@@ -2543,7 +2547,7 @@ Expected: everything committed, all three suites green, the golden CSVs unmodifi
 - [ ] **Step 4: Commit**
 
 ```bash
-cd /Users/stitch80/TradingSystem/docs
+cd ~/TradingSystem/docs
 git add ema-wave-backtest-findings.md plans/*phase7-outcome-handoff.md
 git commit -m "Phase 7: regenerated findings and outcome handoff"
 ```
